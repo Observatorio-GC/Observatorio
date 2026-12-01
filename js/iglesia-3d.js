@@ -1,8 +1,16 @@
 export const CHURCH_ORIGIN = [-68.84477439790456, -32.92626924769913];
+const TOMBA_INFO = {
+	name: 'Ex Bodega Tomba',
+	title: 'Antigua Bodega Tomba o posteriormente “El Globo”',
+	status: 'Bien del Patrimonio Cultural Municipal',
+	construction: '1885',
+	use: 'Establecimiento vitivinícola – actualmente sin uso',
+	location: 'Avenida San Martín y Rivadavia'
+};
 export const MODELS_3D = [
 	{
 		id: 'iglesia', name: 'Basílica San Vicente Ferrer', origin: CHURCH_ORIGIN,
-		footprints: [[-68.84465969854395, -32.92629513800178], [-68.84486357088808, -32.926363493627754]], rotation: [0, 0, -12],
+		footprints: [[-68.84486357088808, -32.926363493627754]], rotation: [0, 0, -12],
 		description: 'Referente espiritual e hito visual del centro cívico; su aguja central domina el perfil urbano alrededor de la plaza.',
 		status: 'Patrimonio Cultural Provincial', inauguration: '1912', style: 'Neogótico', location: 'Lavalle 60'
 	},
@@ -80,8 +88,11 @@ export const MODELS_3D = [
 	},
 	{
 		id: 'edificio-municipal', name: 'Edificio municipal',
-		origin: [-68.84285257055153, -32.9251578092094], rotation: [0, 0, 165],
-		footprints: [[-68.84283242696515, -32.92509886360323], [-68.84288282431521, -32.925287517082694]]
+		origin: [-68.84252092503557, -32.92522263203546], rotation: [0, 0, 168],
+		footprints: [
+			[-68.84283242696515, -32.92509886360323], [-68.84288282431521, -32.925287517082694],
+			[-68.84226703626129, -32.925252064362034]
+		]
 	},
 	{
 		id: 'edificios-frente-plaza-1', name: 'Edificios frente a la plaza 1', showInfo: false,
@@ -93,6 +104,39 @@ export const MODELS_3D = [
 			[-68.84310328803889, -32.92471305757985], [-68.84302780360997, -32.9247526992378],
 			[-68.84390556401189, -32.9244294303652], [-68.84425608581017, -32.9245051977458],
 			[-68.84457030070173, -32.924398752954346]
+		]
+	},
+	{
+		id: 'parque-pescarmona', name: 'Parque Pescarmona',
+		origin: [-68.84191336112612, -32.92397679146213], altitude: 3, rotation: [0, 0, -103],
+		bounds: [-68.84284016397466, -32.925093300809046, -68.84086059124475, -32.92299405270778],
+		footprints: [
+			[-68.8420614868745, -32.92363506087792], [-68.84215686842121, -32.92408113196406],
+			[-68.84238692110031, -32.92399845900277], [-68.84206399344741, -32.923688245881536],
+			[-68.84217213391197, -32.92389845410118], [-68.8418411581538, -32.923163779331794]
+		]
+	},
+	{
+		id: 'ex-bodega-tomba-9', ...TOMBA_INFO,
+		origin: [-68.84726066759933, -32.923592330261016], rotation: [0, 0, -15], footprints: []
+	},
+	{
+		id: 'ex-bodega-tomba-8', ...TOMBA_INFO,
+		origin: [-68.84726224764272, -32.92359154165089], rotation: [0, 0, -15],
+		footprints: [[-68.84765945233339, -32.923475142334375]],
+		requiresModels: ['ex-bodega-tomba-7']
+	},
+	{
+		id: 'ex-bodega-tomba-7', ...TOMBA_INFO,
+		origin: [-68.84726303701852, -32.92359154261325], rotation: [0, 0, -15], footprints: []
+	},
+	{
+		id: 'ex-bodega-tomba-5', ...TOMBA_INFO,
+		origin: [-68.84726458362987, -32.92361018463225], rotation: [0, 0, -16],
+		footprints: [
+			[-68.84686854782518, -32.92364673381221],
+			[-68.84666151440659, -32.923284808849125],
+			[-68.84690974774735, -32.923259076410524]
 		]
 	}
 ];
@@ -124,6 +168,7 @@ export function containsPoint(geometry, point) {
 export function coveredByLoadedModel(geometry, modelLayers, bbox) {
 	return MODELS_3D.some((model) =>
 		modelLayers.has(model.id) &&
+		(!model.requiresModels || model.requiresModels.every((id) => modelLayers.has(id))) &&
 		(model.footprints || [model.footprint || model.origin]).some((point) =>
 			(!bbox || (point[0] >= bbox[0] && point[0] <= bbox[2] &&
 				point[1] >= bbox[1] && point[1] <= bbox[3])) && containsPoint(geometry, point)));
@@ -141,6 +186,10 @@ export function withoutCoveredPolygons(feature, modelLayers) {
 }
 
 export function modelIntersectsBounds(model, bounds) {
+	if (model.bounds) {
+		return model.bounds[0] <= bounds[2] && model.bounds[2] >= bounds[0] &&
+			model.bounds[1] <= bounds[3] && model.bounds[3] >= bounds[1];
+	}
 	const points = [model.origin, ...(model.footprints || (model.footprint ? [model.footprint] : []))];
 	const lngs = points.map((point) => point[0]);
 	const lats = points.map((point) => point[1]);
@@ -168,7 +217,7 @@ export function disposeModel(model) {
 }
 
 export function createChurchModelLayer(model, config = MODELS_3D[0]) {
-	const origin = maplibregl.MercatorCoordinate.fromLngLat(config.origin, 0);
+	const origin = maplibregl.MercatorCoordinate.fromLngLat(config.origin, config.altitude || 0);
 	const scale = origin.meterInMercatorCoordinateUnits();
 	let camera, scene, renderer, transform, map;
 	let rendered = false;

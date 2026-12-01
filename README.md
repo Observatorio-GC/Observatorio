@@ -10,11 +10,14 @@ La vista se abre en la Plaza Godoy Cruz con OpenStreetMap como base inicial,
 sin cambiar la base seleccionada en 2D. Los volúmenes representan `altura_m`
 en metros del archivo `scripts/ciudad3D.js`; las construcciones sin altura se
 muestran planas. Se descargan únicamente las zonas visibles.
+Las edificaciones del parcelario se muestran opacas, sin contornos oscuros;
+al seleccionar una, se destaca en color arena. Una luz direccional fija
+suaviza el relieve de los volúmenes del parcelario.
 
 La vista incluye modelos detallados de la basílica, CAU, Correo, Escuela
 Rawson, HCD, Ex Bodega Arizu, Cristoforo Colombo, Comisaría 7ª, Cine Teatro
-Plaza, Edificio municipal y edificios frente a la plaza. Sus ubicaciones y
-rotaciones proceden de escenas exportadas de QGIS. Al cargar cada modelo, se
+Plaza, Edificio municipal, edificios frente a la plaza, Parque Pescarmona y Ex Bodega Tomba. Sus
+ubicaciones y rotaciones proceden de escenas exportadas de QGIS. Al cargar cada modelo, se
 ocultan los polígonos principales del parcelario que se superponen con él,
 sin modificar los datos originales. Los puntos de exclusión deben revisarse
 si cambian los modelos o la geometría del parcelario.

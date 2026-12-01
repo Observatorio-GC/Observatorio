@@ -82,9 +82,20 @@ test('cada modelo oculta solamente su edificio cuando se carga correctamente', a
 			const matches = tile.features.filter((feature) => containsPoint(feature.geometry, point));
 			assert.equal(matches.length, 1, model.name);
 			assert.equal(coveredByLoadedModel(matches[0].geometry, new Map()), false, model.name);
-			assert.equal(coveredByLoadedModel(matches[0].geometry, new Map([[model.id, {}]])), true, model.name);
+			const loaded = new Map([model.id, ...(model.requiresModels || [])].map((id) => [id, {}]));
+			assert.equal(coveredByLoadedModel(matches[0].geometry, loaded), true, model.name);
 		}
 	}
+});
+
+test('el parcelario compartido permanece visible hasta cargar ambas piezas de la bodega', () => {
+	const model = MODELS_3D.find((item) => item.id === 'ex-bodega-tomba-8');
+	const [x, y] = model.footprints[0];
+	const geometry = square(x - 0.00001, y - 0.00001, x + 0.00001, y + 0.00001, 3).geometry;
+	assert.equal(coveredByLoadedModel(geometry, new Map([['ex-bodega-tomba-8', {}]])), false);
+	assert.equal(coveredByLoadedModel(geometry, new Map([['ex-bodega-tomba-7', {}]])), false);
+	assert.equal(coveredByLoadedModel(geometry,
+		new Map([['ex-bodega-tomba-7', {}], ['ex-bodega-tomba-8', {}]])), true);
 });
 
 test('oculta las partes superpuestas sin modificar las geometrías originales ni las vecinas', () => {
@@ -110,6 +121,9 @@ test('carga modelos por zona considerando sus huellas, incluso cuando el origen 
 	assert.equal(modelIntersectsBounds(arizu, [-68.845, -32.927, -68.843, -32.925]), false);
 	const model = { origin: [0, 0], footprints: [[2, 2]] };
 	assert.equal(modelIntersectsBounds(model, [0.9, 0.9, 1.1, 1.1]), true);
+	const park = MODELS_3D.find((item) => item.id === 'parque-pescarmona');
+	assert.equal(modelIntersectsBounds(park, [-68.84089, -32.9232, -68.84087, -32.9231]), true);
+	assert.equal(modelIntersectsBounds(park, [-68.8407, -32.9232, -68.8406, -32.9231]), false);
 });
 
 test('libera geometrías, materiales y texturas compartidas una sola vez', () => {
@@ -143,7 +157,16 @@ test('cerrar y reabrir descarta y libera los modelos que terminan de cargar tard
 		});
 		return elements.get(id);
 	}
-	globalThis.document = { getElementById: element };
+	globalThis.document = {
+		getElementById: element,
+		createElement: () => ({
+			children: [], get childElementCount() { return this.children.length; },
+			append(...children) { this.children.push(...children); },
+			appendChild(child) { this.children.push(child); }
+		})
+	};
+	element('building-info-content').replaceChildren = function () { this.children = []; };
+	element('building-info-content').appendChild = function (child) { this.children.push(child); };
 	globalThis.fetch = async () => ({ ok: true, json: async () => ({ tiles: [] }) });
 	const requests = [];
 	const three = { GLTFLoader: class {
@@ -154,7 +177,7 @@ test('cerrar y reabrir descarta y libera los modelos que terminan de cargar tard
 	const views = [];
 	let center = CHURCH_ORIGIN;
 	class FakeView {
-		constructor() { this.handlers = {}; this.layers = new Map(); views.push(this); }
+		constructor() { this.handlers = {}; this.layers = new Map(); this.states = new Map(); views.push(this); }
 		addControl() {}
 		on(name, handler) { this.handlers[name] = handler; }
 		getBounds() { return {
@@ -164,6 +187,9 @@ test('cerrar y reabrir descarta y libera los modelos que terminan de cargar tard
 		getCenter() { return { lng: -68.844306, lat: -32.925132 }; }
 		getZoom() { return 16; }
 		getSource() { return { setData() {} }; }
+		queryRenderedFeatures() { return this.clickedFeature ? [this.clickedFeature] : []; }
+		setFeatureState({ id }, state) { this.states.set(id, state); }
+		removeFeatureState({ id }) { this.states.delete(id); }
 		setLayoutProperty() {}
 		addLayer(layer) { this.layers.set(layer.id, layer); }
 		removeLayer(id) {
@@ -193,6 +219,16 @@ test('cerrar y reabrir descarta y libera los modelos que terminan de cargar tard
 	const oldChurch = requests.find((request) => request.url.endsWith('/iglesia.glb'));
 	assert.ok(oldChurch);
 	assert.equal(requests.some((request) => request.url.endsWith('/arizu.glb')), false);
+	views[0].clickedFeature = { id: 0 };
+	views[0].handlers.click({ point: {} });
+	assert.equal(views[0].states.get(0).selected, true);
+	views[0].clickedFeature = { id: 1 };
+	views[0].handlers.click({ point: {} });
+	assert.equal(views[0].states.has(0), false);
+	assert.equal(views[0].states.get(1).selected, true);
+	views[0].clickedFeature = null;
+	views[0].handlers.click({ point: {} });
+	assert.equal(views[0].states.size, 0);
 	views[0].handlers.moveend();
 	assert.equal(requests.filter((request) => request.url.endsWith('/iglesia.glb')).length, 1);
 	center = MODELS_3D.find((model) => model.id === 'arizu').origin;
@@ -220,6 +256,12 @@ test('cerrar y reabrir descarta y libera los modelos que terminan de cargar tard
 	} } });
 	await new Promise(setImmediate);
 	assert.equal(views[1].layers.has('model-iglesia'), true);
+	views[1].clickedFeature = { id: 0 };
+	views[1].handlers.click({ point: {} });
+	assert.equal(views[1].states.has(0), true);
+	views[1].layers.get('model-iglesia').pick = () => true;
+	views[1].handlers.click({ point: {} });
+	assert.equal(views[1].states.size, 0);
 	close();
 	assert.equal(newDisposed, 1);
 });
@@ -229,6 +271,7 @@ test('la capa de la iglesia dibuja el modelo en el contexto compartido del mapa'
 	const oldMaplibre = globalThis.maplibregl;
 	const calls = [];
 	let intersections = [];
+	let altitude;
 	class Matrix {
 		makeTranslation() { return this; }
 		scale() { return this; }
@@ -238,9 +281,12 @@ test('la capa de la iglesia dibuja el modelo en el contexto compartido del mapa'
 		fromArray() { return this; }
 		getInverse() { return this; }
 	}
-	globalThis.maplibregl = { MercatorCoordinate: { fromLngLat: () => ({
+	globalThis.maplibregl = { MercatorCoordinate: { fromLngLat: (lngLat, height) => {
+		altitude = height;
+		return {
 		x: 0, y: 0, z: 0, meterInMercatorCoordinateUnits: () => 1
-	}) } };
+		};
+	} } };
 	globalThis.THREE = {
 		Camera: class {},
 		Scene: class { add() {} },
@@ -262,6 +308,9 @@ test('la capa de la iglesia dibuja el modelo en el contexto compartido del mapa'
 	};
 	try {
 		const layer = createChurchModelLayer({ updateMatrixWorld() {}, traverse() {} });
+		assert.equal(altitude, 0);
+		createChurchModelLayer({ traverse() {} }, MODELS_3D.find((model) => model.id === 'parque-pescarmona'));
+		assert.equal(altitude, 3);
 		layer.onAdd({ getCanvas: () => ({ clientWidth: 800, clientHeight: 600 }) }, {});
 		assert.equal(layer.pick({ x: 400, y: 300 }), false);
 		layer.render({}, []);

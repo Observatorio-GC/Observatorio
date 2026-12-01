@@ -1,4 +1,3 @@
-import { createHeightOutlineLayer } from './contornos-3d.js';
 import { mergeTiles, tileKeysForBounds } from './ciudad-3d-data.js';
 import { MODELS_3D, withoutCoveredPolygons, createChurchModelLayer, disposeModel, modelIntersectsBounds } from './iglesia-3d.js';
 
@@ -46,14 +45,14 @@ export function initCity3D(map, baseMaps) {
 	const infoTitle = document.getElementById('building-info-title');
 	const infoContent = document.getElementById('building-info-content');
 	const infoClose = document.getElementById('building-info-close');
-	let view, outlines, availableTiles;
+	let view, availableTiles;
 	const tileCache = new Map();
 	const modelLayers = new Map();
-	const modelErrors = new Set();
+	const modelErrors = new Map();
 	let pendingModels = new Map();
 	let ready = false;
 	let active = false;
-	let outlineError = false;
+	let selectedId = null;
 	let modelsLoading;
 	let modelRefreshTimer;
 	let generation = 0;
@@ -71,12 +70,12 @@ export function initCity3D(map, baseMaps) {
 
 	function modelErrorMessage() {
 		return modelErrors.size
-			? ` No se pudieron cargar estos modelos: ${Array.from(modelErrors).join(', ')}. Volvé a 2D y reintentá.`
+			? ` No se pudieron cargar estos modelos: ${Array.from(new Set(modelErrors.values())).join(', ')}. Volvé a 2D y reintentá.`
 			: '';
 	}
 
 	function showBuildingInfo(model) {
-		infoTitle.textContent = model.name;
+		infoTitle.textContent = model.title || model.name;
 		infoContent.replaceChildren();
 		if (model.description) {
 			const description = document.createElement('p');
@@ -88,6 +87,8 @@ export function initCity3D(map, baseMaps) {
 		[
 			['Estatus', model.status],
 			['Inauguración', model.inauguration],
+			['Construcción', model.construction],
+			['Uso', model.use],
 			['Estilo', model.style],
 			['Ubicación', model.location]
 		].filter(([, value]) => value).forEach(([label, value]) => {
@@ -129,7 +130,6 @@ export function initCity3D(map, baseMaps) {
 		const bounds = view.getBounds();
 		if (view.getZoom() < 14) {
 			view.getSource('buildings').setData(empty());
-			if (outlines) outlines.setFeatures([]);
 			status.textContent = 'Acercá el mapa para ver las edificaciones.';
 			status.textContent += modelErrorMessage();
 			return;
@@ -146,9 +146,7 @@ export function initCity3D(map, baseMaps) {
 			const features = mergeTiles(tiles, visibleBounds)
 				.map((feature) => withoutCoveredPolygons(feature, modelLayers)).filter(Boolean);
 			view.getSource('buildings').setData({ type: 'FeatureCollection', features });
-			if (outlines) outlines.setFeatures(features);
 			status.textContent = 'Edificaciones existentes según los datos disponibles. Las construcciones sin altura se muestran planas.';
-			if (outlineError) status.textContent += ' No se pudieron mostrar los contornos.';
 			status.textContent += modelErrorMessage();
 			for (const key of tileCache.keys()) {
 				if (tileCache.size <= Math.max(16, keys.length)) break;
@@ -158,7 +156,6 @@ export function initCity3D(map, baseMaps) {
 			console.error('No se pudieron cargar las edificaciones:', error);
 			if (active && version === refreshVersion) {
 				view.getSource('buildings').setData(empty());
-				if (outlines) outlines.setFeatures([]);
 				status.textContent = 'No se pudieron cargar las edificaciones. Revisá la conexión y mové el mapa para reintentar.';
 			}
 		}
@@ -182,7 +179,7 @@ export function initCity3D(map, baseMaps) {
 			bounds.getEast() + 0.001, bounds.getNorth() + 0.001
 		];
 		const wanted = MODELS_3D.filter((config) => modelIntersectsBounds(config, visibleBounds) &&
-			!modelLayers.has(config.id) && !pendingModels.has(config.id) && !modelErrors.has(config.name));
+			!modelLayers.has(config.id) && !pendingModels.has(config.id) && !modelErrors.has(config.id));
 		if (!wanted.length) return;
 		if (!modelsLoading) modelsLoading = (async () => {
 			if (!window.THREE) await loadScript('js/threejs/three.min.js');
@@ -204,14 +201,14 @@ export function initCity3D(map, baseMaps) {
 						return;
 					}
 					const layer = createChurchModelLayer(model, config);
-					targetView.addLayer(layer, 'selected-building');
+					targetView.addLayer(layer);
 					modelLayers.set(config.id, layer);
-					modelErrors.delete(config.name);
+					modelErrors.delete(config.id);
 					scheduleModelRefresh(current);
 				} catch (error) {
 					if (model) disposeModel(model);
 					if (!active || current !== generation) return;
-					modelErrors.add(config.name);
+					modelErrors.set(config.id, config.name);
 					console.error(`No se pudo cargar el modelo 3D de ${config.name}:`, error);
 					scheduleModelRefresh(current);
 				}
@@ -223,7 +220,11 @@ export function initCity3D(map, baseMaps) {
 
 	function createView() {
 		const current = generation;
-		const style = { version: 8, sources: {}, layers: [] };
+		const style = {
+			version: 8, sources: {}, layers: [],
+			light: { anchor: 'map', position: [1.15, 210, 45], intensity: 0.45, color: '#ffffff' }
+		};
+		const buildingColor = ['case', ['boolean', ['feature-state', 'selected'], false], '#B8A58C', '#D9D8D2'];
 		Object.entries(bases).forEach(([name, base]) => {
 			style.sources[name] = { type: 'raster', tiles: [base.url], tileSize: 256,
 				maxzoom: base.maxzoom, attribution: base.attribution };
@@ -231,17 +232,14 @@ export function initCity3D(map, baseMaps) {
 				layout: { visibility: name === baseSelect.value ? 'visible' : 'none' } });
 		});
 		style.sources.buildings = { type: 'geojson', data: empty(), maxzoom: 22, buffer: 256, tolerance: 0 };
-		style.sources.selected = { type: 'geojson', data: empty() };
 		style.layers.push(
 			{ id: 'flat-buildings', type: 'fill', source: 'buildings', filter: ['==', ['get', 'height'], 0],
-				paint: { 'fill-color': '#c9c9c9', 'fill-opacity': 0.7, 'fill-outline-color': '#555' } },
+				paint: { 'fill-color': buildingColor, 'fill-opacity': 1 } },
 			{ id: 'height-buildings', type: 'fill-extrusion', source: 'buildings',
 				filter: ['>', ['get', 'height'], 0], paint: {
-					'fill-extrusion-color': '#deb887', 'fill-extrusion-height': ['get', 'height'],
-					'fill-extrusion-opacity': 0.9
-				} },
-			{ id: 'selected-building', type: 'line', source: 'selected',
-				paint: { 'line-color': '#e00000', 'line-width': 3 } }
+					'fill-extrusion-color': buildingColor, 'fill-extrusion-height': ['get', 'height'],
+					'fill-extrusion-opacity': 1
+				} }
 		);
 		view = new maplibregl.Map({
 			container: 'ciudad-3d-map', style, center: CITY_CENTER,
@@ -256,14 +254,6 @@ export function initCity3D(map, baseMaps) {
 		view.addControl(new maplibregl.AttributionControl({ compact: true }), 'bottom-right');
 		view.on('load', () => {
 			if (!active || current !== generation) return;
-			try {
-				outlines = createHeightOutlineLayer(view.getCenter());
-				view.addLayer(outlines, 'selected-building');
-			} catch (error) {
-				outlines = null;
-				outlineError = true;
-				console.error('No se pudieron cargar los contornos 3D:', error);
-			}
 			ready = true;
 			selectBase();
 			refresh();
@@ -279,20 +269,24 @@ export function initCity3D(map, baseMaps) {
 		});
 		view.on('click', (event) => {
 			if (!ready) return;
+			if (selectedId !== null) {
+				view.removeFeatureState({ source: 'buildings', id: selectedId }, 'selected');
+				selectedId = null;
+			}
 			const clickedModel = MODELS_3D.find((config) => {
 				const layer = modelLayers.get(config.id);
 				return layer && layer.pick(event.point);
 			});
 			if (clickedModel) {
-				view.getSource('selected').setData(empty());
-				if (outlines) outlines.setSelected(null, 0);
 				if (clickedModel.showInfo === false) infoPanel.hidden = true;
 				else showBuildingInfo(clickedModel);
 				return;
 			}
 			const [feature] = view.queryRenderedFeatures(event.point, { layers: ['height-buildings', 'flat-buildings'] });
-			view.getSource('selected').setData(feature || empty());
-			if (outlines) outlines.setSelected(feature || null, feature ? Number(feature.properties.height) : 0);
+			if (feature && feature.id != null) {
+				selectedId = feature.id;
+				view.setFeatureState({ source: 'buildings', id: selectedId }, { selected: true });
+			}
 		});
 	}
 
@@ -357,13 +351,11 @@ export function initCity3D(map, baseMaps) {
 				Math.abs(center.lng - CITY_CENTER[0]) < 0.000001;
 			map.setView(unchanged ? initial2DCenter : [center.lat, center.lng], zoom, { animate: false });
 			modelLayers.forEach((layer) => view.removeLayer(layer.id));
-			if (outlines) view.removeLayer(outlines.id);
 			view.remove();
 			view = null;
 		}
 		ready = false;
-		outlines = null;
-		outlineError = false;
+		selectedId = null;
 		modelLayers.clear();
 		modelErrors.clear();
 		pendingModels = new Map();
