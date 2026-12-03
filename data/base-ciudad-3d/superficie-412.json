@@ -1,0 +1,1 @@
+{"type":"FeatureCollection","features":[{"type":"Feature","id":412,"bbox":[-68.89918453,-32.97644868,-68.8941419,-32.97173029],"properties":{"surface":"veredas-borde"},"geometry":{"type":"MultiLineString","coordinates":[[[-68.89436679,-32.97644868],[-68.89918453,-32.97187932]],[[-68.89895261,-32.97173029],[-68.8941419,-32.97629515]]]}}]}

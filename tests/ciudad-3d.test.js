@@ -4,6 +4,7 @@ import { readFile } from 'node:fs/promises';
 import { initCity3D, initial3DZoom, return2DZoom } from '../js/ciudad-3d.js';
 import { buildTiles, mergeTiles, tileKeysForBounds } from '../js/ciudad-3d-data.js';
 import { CHURCH_ORIGIN, MODELS_3D, containsPoint, coveredByLoadedModel, createChurchModelLayer, disposeModel, modelIntersectsBounds, withoutCoveredPolygons } from '../js/iglesia-3d.js';
+import { addMunicipalStyle, addStreetLabelStyle, createMunicipalLoader } from '../js/base-ciudad-3d.js';
 
 const square = (west, south, east, north, height) => ({
 	type: 'Feature',
@@ -53,6 +54,116 @@ test('la vista 3D se acerca para mostrar edificios y respeta un zoom ya cercano'
 test('al volver a 2D conserva el zoom anterior si no se cambió la escala 3D', () => {
 	assert.equal(return2DZoom(16, 16, 13), 13);
 	assert.equal(return2DZoom(17, 16, 13), 18);
+});
+
+test('la base municipal presenta etiquetas progresivas y mantiene la atribución', () => {
+	const style = { sources: {}, layers: [] };
+	addMunicipalStyle(style, true);
+	addStreetLabelStyle(style, true);
+	assert.match(style.sources['street-names'].attribution, /OpenStreetMap/);
+	assert.match(style.sources['municipal-surfaces'].attribution, /Observatorio Territorial Godoy Cruz/);
+	assert.deepEqual(style.layers.filter((layer) => layer.type === 'symbol').map((layer) => layer.minzoom), [14, 15, 16]);
+	assert.equal(style.layers.find((layer) => layer.id === 'municipal-ground').layout.visibility, 'visible');
+	assert.ok(style.layers.findIndex((layer) => layer.id === 'municipal-veredas') <
+		style.layers.findIndex((layer) => layer.id === 'municipal-parcelario'));
+	for (const [id, color] of [['municipal-parcelario-borde', '#81796c'], ['municipal-veredas-borde', '#232323']]) {
+		const layer = style.layers.find((item) => item.id === id);
+		assert.equal(layer.paint['line-color'], color);
+		assert.equal(layer.paint['line-width'], 0.15 * 96 / 25.4);
+		assert.equal(layer.layout['line-join'], 'bevel');
+	}
+	assert.equal(style.layers.find((layer) => layer.id === 'municipal-calles').paint['fill-color'], '#7d8b8f');
+	assert.equal(style.layers.find((layer) => layer.id === 'street-labels-major').paint['text-color'], '#ffffff');
+	assert.deepEqual(style.layers.find((layer) => layer.id === 'street-labels-major').layout['text-font'], ['Isidora SemiBold']);
+	assert.equal(style.glyphs, 'fonts/glifos/{fontstack}/{range}.pbf');
+});
+
+test('la fuente de las etiquetas incluye un paquete local para los nombres actuales', async () => {
+	const glyphs = await readFile(new URL('../fonts/glifos/Isidora%20SemiBold/0-255.pbf', import.meta.url));
+	assert.ok(glyphs.includes(Buffer.from('Isidora SemiBold')));
+	assert.ok(glyphs.length > 1000);
+});
+
+test('la zona de la plaza dispone de las tres superficies y nombres georreferenciados', async () => {
+	const root = new URL('../data/base-ciudad-3d/', import.meta.url);
+	const manifest = JSON.parse(await readFile(new URL('manifest.json', root), 'utf8'));
+	const key = tileKeysForBounds([-68.844306, -32.925132, -68.844306, -32.925132])[0];
+	const files = manifest[key];
+	assert.ok(files.length);
+	const chunks = await Promise.all(files.map(async (file) =>
+		JSON.parse(await readFile(new URL(file, root), 'utf8'))));
+	const features = chunks.flatMap((chunk) => chunk.features);
+	assert.deepEqual(new Set(features.map((f) => f.properties.surface).filter((kind) =>
+		kind && kind !== 'veredas-borde')),
+		new Set(['calles', 'veredas', 'parcelario']));
+	const parcels = features.filter((feature) => feature.properties.surface === 'parcelario');
+	assert.ok(parcels.length > 100, 'las parcelas deben conservarse individualmente');
+	assert.equal(new Set(parcels.map((feature) => feature.id)).size, parcels.length);
+	const edges = new Map();
+	let sharedEdge = false;
+	function checkGeometry(geometry, id) {
+		if (geometry.type === 'GeometryCollection') {
+			geometry.geometries.forEach((part) => checkGeometry(part, id));
+			return;
+		}
+		const polygons = geometry.type === 'Polygon' ? [geometry.coordinates] :
+			geometry.type === 'MultiPolygon' ? geometry.coordinates : [];
+		polygons.forEach((polygon) => polygon.forEach((ring) => {
+			for (let i = 1; i < ring.length; i++) {
+				const edge = [JSON.stringify(ring[i - 1]), JSON.stringify(ring[i])].sort().join('|');
+				if (edges.has(edge) && edges.get(edge) !== id) sharedEdge = true;
+				else edges.set(edge, id);
+			}
+		}));
+	}
+	parcels.forEach((parcel) => checkGeometry(parcel.geometry, parcel.id));
+	assert.equal(sharedEdge, true, 'las parcelas vecinas deben conservar sus límites compartidos');
+	assert.ok(features.some((feature) => feature.properties.surface === 'veredas-borde' &&
+		['LineString', 'MultiLineString'].includes(feature.geometry.type)));
+	assert.ok(features.some((f) => f.properties.name && f.geometry.type.includes('LineString')));
+});
+
+test('la base municipal carga solo las zonas visibles y descarta respuestas obsoletas', async (t) => {
+	const originalFetch = globalThis.fetch;
+	t.after(() => { globalThis.fetch = originalFetch; });
+	const pending = [];
+	const loaded = new Map();
+	let west = -68.845;
+	let selected = true;
+	globalThis.fetch = (url) => {
+		if (url.endsWith('manifest.json')) return Promise.resolve({ ok: true, json: async () => ({
+			'-6885_-3293': ['superficie-1.json'], '-6884_-3293': ['calles-2.json']
+		}) });
+		return new Promise((resolve) => pending.push({ url, resolve }));
+	};
+	const view = {
+		getZoom: () => 16,
+		getBounds: () => ({ getWest: () => west, getEast: () => west,
+			getSouth: () => -32.925, getNorth: () => -32.925 }),
+		getSource: (id) => ({ setData: (data) => loaded.set(id, data) })
+	};
+	const status = { textContent: '' };
+	const loader = createMunicipalLoader(view, status, () => selected);
+	const first = loader.refresh();
+	await new Promise(setImmediate);
+	assert.match(pending[0].url, /superficie-1/);
+	west = -68.835;
+	const second = loader.refresh();
+	await new Promise(setImmediate);
+	assert.match(pending[1].url, /calles-2/);
+	pending[1].resolve({ ok: true, json: async () => ({ type: 'FeatureCollection', features: [{ id: 2 }] }) });
+	await second;
+	pending[0].resolve({ ok: true, json: async () => ({ type: 'FeatureCollection', features: [{ id: 1 }] }) });
+	await first;
+	assert.deepEqual(loaded.get('street-names').features, [{ id: 2 }]);
+	assert.deepEqual(loaded.get('municipal-surfaces').features, []);
+	selected = false;
+	loader.clear();
+});
+
+test('cerrar la base antes de que estén disponibles sus fuentes no produce errores', () => {
+	const loader = createMunicipalLoader({ getSource: () => undefined }, { textContent: '' }, () => false);
+	assert.doesNotThrow(() => loader.clear());
 });
 
 test('identifica el edificio que contiene el modelo sin excluir polígonos vecinos o huecos', () => {
@@ -167,7 +278,8 @@ test('cerrar y reabrir descarta y libera los modelos que terminan de cargar tard
 	};
 	element('building-info-content').replaceChildren = function () { this.children = []; };
 	element('building-info-content').appendChild = function (child) { this.children.push(child); };
-	globalThis.fetch = async () => ({ ok: true, json: async () => ({ tiles: [] }) });
+	globalThis.fetch = async (url) => ({ ok: true, json: async () =>
+		url.includes('base-ciudad-3d') ? {} : { tiles: [] } });
 	const requests = [];
 	const three = { GLTFLoader: class {
 		load(url, success, progress, failure) { requests.push({ url, success, failure }); }
@@ -177,7 +289,7 @@ test('cerrar y reabrir descarta y libera los modelos que terminan de cargar tard
 	const views = [];
 	let center = CHURCH_ORIGIN;
 	class FakeView {
-		constructor() { this.handlers = {}; this.layers = new Map(); this.states = new Map(); views.push(this); }
+		constructor(options) { this.options = options; this.handlers = {}; this.layers = new Map(); this.states = new Map(); this.visibility = new Map(); views.push(this); }
 		addControl() {}
 		on(name, handler) { this.handlers[name] = handler; }
 		getBounds() { return {
@@ -190,7 +302,7 @@ test('cerrar y reabrir descarta y libera los modelos que terminan de cargar tard
 		queryRenderedFeatures() { return this.clickedFeature ? [this.clickedFeature] : []; }
 		setFeatureState({ id }, state) { this.states.set(id, state); }
 		removeFeatureState({ id }) { this.states.delete(id); }
-		setLayoutProperty() {}
+		setLayoutProperty(id, property, value) { this.visibility.set(id, value); }
 		addLayer(layer) { this.layers.set(layer.id, layer); }
 		removeLayer(id) {
 			const layer = this.layers.get(id);
@@ -207,15 +319,33 @@ test('cerrar y reabrir descarta y libera los modelos que terminan de cargar tard
 	};
 	const map = {
 		getZoom: () => 13, getCenter: () => ({ lat: 0, lng: 0 }),
-		getContainer: () => element('map'), setView() {}, invalidateSize() {}
+		getContainer: () => element('map'), setView() {}, invalidateSize() {},
+		hasLayer: (layer) => map.baseLayer === layer,
+		removeLayer: () => { map.baseLayer = null; }
 	};
-	initCity3D(map, {});
+	const osm = { addTo: (target) => { target.baseLayer = osm; } };
+	initCity3D(map, { OpenStreetMap: osm });
 	const open = element('btn-ciudad-3d').listeners.click;
 	const close = element('ciudad-3d-close').listeners.click;
 	await open();
-	assert.equal(element('ciudad-3d-base').value, 'OpenStreetMap');
+	assert.equal(element('ciudad-3d-base').value, 'Mapa municipal');
+	const color = views[0].options.style.layers.find((layer) => layer.id === 'height-buildings').paint['fill-extrusion-color'];
+	assert.equal(color[2], '#A94F45');
+	assert.match(views[0].options.style.sources.OpenStreetMap.attribution, /openstreetmap\.org\/copyright/);
+	assert.equal(views[0].options.style.sources['ESRI Satelital'], undefined);
 	views[0].handlers.load();
 	await new Promise(setImmediate);
+	const base = element('ciudad-3d-base');
+	base.value = 'OpenStreetMap';
+	base.listeners.change();
+	assert.equal(views[0].visibility.get('base-OpenStreetMap'), 'visible');
+	assert.equal(views[0].visibility.get('municipal-parcelario'), 'none');
+	assert.equal(map.baseLayer, osm);
+	base.value = 'Mapa municipal';
+	base.listeners.change();
+	assert.equal(views[0].visibility.get('base-OpenStreetMap'), 'none');
+	assert.equal(views[0].visibility.get('municipal-parcelario'), 'visible');
+	assert.equal(map.baseLayer, osm);
 	const oldChurch = requests.find((request) => request.url.endsWith('/iglesia.glb'));
 	assert.ok(oldChurch);
 	assert.equal(requests.some((request) => request.url.endsWith('/arizu.glb')), false);

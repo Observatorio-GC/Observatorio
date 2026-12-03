@@ -1,18 +1,15 @@
 import { mergeTiles, tileKeysForBounds } from './ciudad-3d-data.js';
 import { MODELS_3D, withoutCoveredPolygons, createChurchModelLayer, disposeModel, modelIntersectsBounds } from './iglesia-3d.js';
+import { MUNICIPAL_BASE, MUNICIPAL_LAYERS, addMunicipalStyle, addStreetLabelStyle, createMunicipalLoader } from './base-ciudad-3d.js';
 
 const bases = {
 	'OpenStreetMap': {
 		url: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-		maxzoom: 19, attribution: '&copy; OpenStreetMap contributors'
+		maxzoom: 19, attribution: '<a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">&copy; OpenStreetMap contributors</a>'
 	},
 	'Google Satelital': {
 		url: 'https://mt0.google.com/vt/lyrs=s&hl=es&x={x}&y={y}&z={z}',
 		maxzoom: 20, attribution: '&copy; Google'
-	},
-	'ESRI Satelital': {
-		url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
-		maxzoom: 20, attribution: '&copy; Esri'
 	}
 };
 
@@ -38,6 +35,7 @@ function loadScript(src) {
 export function initCity3D(map, baseMaps) {
 	const container = document.getElementById('ciudad-3d');
 	const status = document.getElementById('ciudad-3d-status');
+	const baseStatus = document.getElementById('ciudad-3d-base-status');
 	const baseSelect = document.getElementById('ciudad-3d-base');
 	const closeButton = document.getElementById('ciudad-3d-close');
 	const button = document.getElementById('btn-ciudad-3d');
@@ -61,11 +59,17 @@ export function initCity3D(map, baseMaps) {
 	let initial2DCenter;
 	let opened3DZoom;
 	let refreshVersion = 0;
+	let municipalLoader;
 
 	function selectBase() {
-		if (ready) Object.keys(bases).forEach((name) => {
+		if (!ready) return;
+		Object.keys(bases).forEach((name) => {
 			view.setLayoutProperty(`base-${name}`, 'visibility', name === baseSelect.value ? 'visible' : 'none');
 		});
+		MUNICIPAL_LAYERS.forEach((id) => view.setLayoutProperty(id, 'visibility',
+			baseSelect.value === MUNICIPAL_BASE ? 'visible' : 'none'));
+		if (baseSelect.value === MUNICIPAL_BASE) municipalLoader.refresh();
+		else municipalLoader.clear();
 	}
 
 	function modelErrorMessage() {
@@ -224,7 +228,8 @@ export function initCity3D(map, baseMaps) {
 			version: 8, sources: {}, layers: [],
 			light: { anchor: 'map', position: [1.15, 210, 45], intensity: 0.45, color: '#ffffff' }
 		};
-		const buildingColor = ['case', ['boolean', ['feature-state', 'selected'], false], '#B8A58C', '#D9D8D2'];
+		const buildingColor = ['case', ['boolean', ['feature-state', 'selected'], false], '#A94F45', '#D9D8D2'];
+		addMunicipalStyle(style, baseSelect.value === MUNICIPAL_BASE);
 		Object.entries(bases).forEach(([name, base]) => {
 			style.sources[name] = { type: 'raster', tiles: [base.url], tileSize: 256,
 				maxzoom: base.maxzoom, attribution: base.attribution };
@@ -241,6 +246,7 @@ export function initCity3D(map, baseMaps) {
 					'fill-extrusion-opacity': 1
 				} }
 		);
+		addStreetLabelStyle(style, baseSelect.value === MUNICIPAL_BASE);
 		view = new maplibregl.Map({
 			container: 'ciudad-3d-map', style, center: CITY_CENTER,
 			zoom: opened3DZoom, pitch: 60, maxPitch: 80, maxZoom: 22, maxTileCacheSize: 32,
@@ -252,6 +258,7 @@ export function initCity3D(map, baseMaps) {
 		});
 		view.addControl(new maplibregl.NavigationControl({ visualizePitch: false }), 'top-left');
 		view.addControl(new maplibregl.AttributionControl({ compact: true }), 'bottom-right');
+		municipalLoader = createMunicipalLoader(view, baseStatus, () => active && baseSelect.value === MUNICIPAL_BASE);
 		view.on('load', () => {
 			if (!active || current !== generation) return;
 			ready = true;
@@ -262,6 +269,7 @@ export function initCity3D(map, baseMaps) {
 		view.on('moveend', () => {
 			refresh();
 			loadModels();
+			municipalLoader.refresh();
 		});
 		view.on('error', (event) => {
 			console.error('Error en la vista 3D:', event.error);
@@ -296,7 +304,7 @@ export function initCity3D(map, baseMaps) {
 		initial2DZoom = map.getZoom();
 		initial2DCenter = map.getCenter();
 		opened3DZoom = initial3DZoom(initial2DZoom);
-		baseSelect.value = 'OpenStreetMap';
+		baseSelect.value = MUNICIPAL_BASE;
 		container.hidden = false;
 		map.getContainer().setAttribute('inert', '');
 		button.setAttribute('aria-pressed', 'true');
@@ -343,6 +351,7 @@ export function initCity3D(map, baseMaps) {
 		refreshVersion++;
 		clearTimeout(modelRefreshTimer);
 		modelRefreshTimer = null;
+		if (municipalLoader) municipalLoader.clear();
 		if (view) {
 			const center = view.getCenter();
 			view.stop();
@@ -368,10 +377,12 @@ export function initCity3D(map, baseMaps) {
 	}
 
 	baseSelect.addEventListener('change', () => {
-		Object.keys(baseMaps).forEach((name) => {
-			if (map.hasLayer(baseMaps[name])) map.removeLayer(baseMaps[name]);
-		});
-		baseMaps[baseSelect.value].addTo(map);
+		if (baseMaps[baseSelect.value]) {
+			Object.keys(baseMaps).forEach((name) => {
+				if (map.hasLayer(baseMaps[name])) map.removeLayer(baseMaps[name]);
+			});
+			baseMaps[baseSelect.value].addTo(map);
+		}
 		selectBase();
 	});
 	closeButton.addEventListener('click', close);

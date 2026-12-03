@@ -6,13 +6,36 @@ https://observatorio-gc.github.io/Observatorio/.
 
 El botón **3D** abre una vista inclinable independiente y acerca el mapa para
 ver las edificaciones; se puede cambiar el mapa base y volver al mapa 2D.
-La vista se abre en la Plaza Godoy Cruz con OpenStreetMap como base inicial,
-sin cambiar la base seleccionada en 2D. Los volúmenes representan `altura_m`
+La vista se abre en la Plaza Godoy Cruz con la base municipal inicial, sin
+cambiar la base seleccionada en 2D. También se puede elegir OpenStreetMap o
+Google Satelital. Las superficies municipales y los nombres de calles muestran
+sus respectivas fuentes en la atribución del mapa. Calles, veredas y parcelario se cargan por
+zonas; fuera de su cobertura se muestra un fondo uniforme. El parcelario se
+dibuja por encima de las veredas donde ambas capas se superponen; los límites
+originales de cada parcela permanecen visibles. Sus contornos y los de las
+veredas usan 0,15 mm, equivalentes a aproximadamente 0,57 píxeles CSS.
+Los nombres provienen de `scripts/RedVial.js` y aparecen progresivamente: vías principales desde zoom
+14, terciarias desde 15 y otras desde 16. Estos umbrales son una aproximación,
+no una reproducción del estilo QGIS. Las etiquetas usan Isidora SemiBold con
+glifos locales; el halo oscuro mejora la legibilidad del texto blanco. Los
+datos de calles conservan la atribución de OpenStreetMap.
+
+Para regenerar los glifos de la fuente autorizada, instalar la herramienta
+`npm install --no-save @mapka/font-sdf@0.6.0` y ejecutar
+`node scripts/preparar-fuente-3d.mjs`. El script verifica que la fuente incluya
+los caracteres usados por RedVial.
+
+Los volúmenes representan `altura_m`
 en metros del archivo `scripts/ciudad3D.js`; las construcciones sin altura se
 muestran planas. Se descargan únicamente las zonas visibles.
 Las edificaciones del parcelario se muestran opacas, sin contornos oscuros;
-al seleccionar una, se destaca en color arena. Una luz direccional fija
+al seleccionar una, se destaca en color #A94F45. Una luz direccional fija
 suaviza el relieve de los volúmenes del parcelario.
+
+Para regenerar la base, con `pyproj` y `shapely` instalados en Python y un
+directorio `data/base-ciudad-3d` vacío, ejecutar
+`python scripts/preparar-base-3d.py "C:\ruta\Nuevos modelos"`. Las escenas
+exportadas usan EPSG:32719 y RedVial usa EPSG:4326.
 
 La vista incluye modelos detallados de la basílica, CAU, Correo, Escuela
 Rawson, HCD, Ex Bodega Arizu, Cristoforo Colombo, Comisaría 7ª, Cine Teatro
