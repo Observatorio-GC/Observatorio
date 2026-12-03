@@ -108,13 +108,19 @@ export const MODELS_3D = [
 	},
 	{
 		id: 'parque-pescarmona', name: 'Parque Pescarmona',
-		origin: [-68.84191336112612, -32.92397679146213], altitude: 3, rotation: [0, 0, -103],
-		bounds: [-68.84284016397466, -32.925093300809046, -68.84086059124475, -32.92299405270778],
+		origin: [-68.84195312389373, -32.924088058419564], altitude: 0.5, scale: 1.05, rotation: [0, 0, -102],
+		bounds: [-68.8428794626552, -32.92511516622375, -68.84084123483464, -32.922909746724876],
 		footprints: [
 			[-68.8420614868745, -32.92363506087792], [-68.84215686842121, -32.92408113196406],
 			[-68.84238692110031, -32.92399845900277], [-68.84206399344741, -32.923688245881536],
 			[-68.84217213391197, -32.92389845410118], [-68.8418411581538, -32.923163779331794]
 		]
+	},
+	{
+		id: 'plaza-godoy-cruz', name: 'Plaza Godoy Cruz',
+		origin: [-68.84436819911313, -32.925223959424756], altitude: -3, rotation: [0, 0, 0],
+		bounds: [-68.84501515375183, -32.92580726322838, -68.84363619350171, -32.92464660674347],
+		footprints: []
 	},
 	{
 		id: 'ex-bodega-tomba-9', ...TOMBA_INFO,
@@ -218,7 +224,7 @@ export function disposeModel(model) {
 
 export function createChurchModelLayer(model, config = MODELS_3D[0]) {
 	const origin = maplibregl.MercatorCoordinate.fromLngLat(config.origin, config.altitude || 0);
-	const scale = origin.meterInMercatorCoordinateUnits();
+	const scale = origin.meterInMercatorCoordinateUnits() * (config.scale === undefined ? 1 : config.scale);
 	let camera, scene, renderer, transform, map;
 	let rendered = false;
 

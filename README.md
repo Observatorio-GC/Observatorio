@@ -17,7 +17,7 @@ veredas usan 0,15 mm, equivalentes a aproximadamente 0,57 píxeles CSS.
 Los nombres provienen de `scripts/RedVial.js` y aparecen progresivamente: vías principales desde zoom
 14, terciarias desde 15 y otras desde 16. Estos umbrales son una aproximación,
 no una reproducción del estilo QGIS. Las etiquetas usan Isidora SemiBold con
-glifos locales; el halo oscuro mejora la legibilidad del texto blanco. Los
+glifos locales y texto blanco sin halo, aproximándose a la referencia. Los
 datos de calles conservan la atribución de OpenStreetMap.
 
 Para regenerar los glifos de la fuente autorizada, instalar la herramienta
@@ -28,18 +28,26 @@ los caracteres usados por RedVial.
 Los volúmenes representan `altura_m`
 en metros del archivo `scripts/ciudad3D.js`; las construcciones sin altura se
 muestran planas. Se descargan únicamente las zonas visibles.
-Las edificaciones del parcelario se muestran opacas, sin contornos oscuros;
-al seleccionar una, se destaca en color #A94F45. Una luz direccional fija
-suaviza el relieve de los volúmenes del parcelario.
+Las edificaciones del parcelario se muestran opacas, en un gris cálido
+aproximado a la referencia de QGIS y sin contornos oscuros; al seleccionar
+una, se destaca en color #A94F45. Una luz direccional fija suaviza el relieve
+de los volúmenes del parcelario.
 
-Para regenerar la base, con `pyproj` y `shapely` instalados en Python y un
+Para regenerar la base, con `pyproj`, `shapely` y `pyshp` instalados en Python y un
 directorio `data/base-ciudad-3d` vacío, ejecutar
 `python scripts/preparar-base-3d.py "C:\ruta\Nuevos modelos"`. Las escenas
-exportadas usan EPSG:32719 y RedVial usa EPSG:4326.
+de Calles y Veredas usan EPSG:32719 y RedVial usa EPSG:4326. La capa completa
+de calles en `Shape Calles/Diferencia - Calles finales.shp` complementa la
+escena recortada y se divide en zonas para su carga. El parcelario se
+lee desde `Parcelario 11-2026/Parcelario 11-2026.shp`. Ambos shapefiles
+requieren sus `.shx` y `.prj` y se reproyectan según este
+último (EPSG:5344 en las fuentes actuales). Solo se publican las geometrías,
+no sus atributos.
 
 La vista incluye modelos detallados de la basílica, CAU, Correo, Escuela
 Rawson, HCD, Ex Bodega Arizu, Cristoforo Colombo, Comisaría 7ª, Cine Teatro
-Plaza, Edificio municipal, edificios frente a la plaza, Parque Pescarmona y Ex Bodega Tomba. Sus
+Plaza, Edificio municipal, edificios frente a la plaza, Plaza Godoy Cruz,
+Parque Pescarmona y Ex Bodega Tomba. Sus
 ubicaciones y rotaciones proceden de escenas exportadas de QGIS. Al cargar cada modelo, se
 ocultan los polígonos principales del parcelario que se superponen con él,
 sin modificar los datos originales. Los puntos de exclusión deben revisarse

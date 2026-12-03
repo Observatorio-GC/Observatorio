@@ -228,7 +228,8 @@ export function initCity3D(map, baseMaps) {
 			version: 8, sources: {}, layers: [],
 			light: { anchor: 'map', position: [1.15, 210, 45], intensity: 0.45, color: '#ffffff' }
 		};
-		const buildingColor = ['case', ['boolean', ['feature-state', 'selected'], false], '#A94F45', '#D9D8D2'];
+		const buildingColor = (normal) =>
+			['case', ['boolean', ['feature-state', 'selected'], false], '#A94F45', normal];
 		addMunicipalStyle(style, baseSelect.value === MUNICIPAL_BASE);
 		Object.entries(bases).forEach(([name, base]) => {
 			style.sources[name] = { type: 'raster', tiles: [base.url], tileSize: 256,
@@ -239,10 +240,11 @@ export function initCity3D(map, baseMaps) {
 		style.sources.buildings = { type: 'geojson', data: empty(), maxzoom: 22, buffer: 256, tolerance: 0 };
 		style.layers.push(
 			{ id: 'flat-buildings', type: 'fill', source: 'buildings', filter: ['==', ['get', 'height'], 0],
-				paint: { 'fill-color': buildingColor, 'fill-opacity': 1 } },
+				paint: { 'fill-color': buildingColor('#afa79c'), 'fill-opacity': 1 } },
 			{ id: 'height-buildings', type: 'fill-extrusion', source: 'buildings',
 				filter: ['>', ['get', 'height'], 0], paint: {
-					'fill-extrusion-color': buildingColor, 'fill-extrusion-height': ['get', 'height'],
+					// La luz del volumen oscurece el color frente al relleno plano.
+					'fill-extrusion-color': buildingColor('#b7afa3'), 'fill-extrusion-height': ['get', 'height'],
 					'fill-extrusion-opacity': 1
 				} }
 		);

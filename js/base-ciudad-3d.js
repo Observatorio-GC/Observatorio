@@ -45,7 +45,7 @@ export function addStreetLabelStyle(style, selected) {
 		layout: { visibility: selected ? 'visible' : 'none', 'symbol-placement': 'line',
 			'text-field': ['get', 'name'], 'text-font': ['Isidora SemiBold'],
 			'text-size': 10 * 96 / 72, 'symbol-spacing': 350, 'text-max-angle': 35 },
-		paint: { 'text-color': '#ffffff', 'text-halo-color': '#4f5c60', 'text-halo-width': 1 }
+		paint: { 'text-color': '#ffffff' }
 	}));
 }
 

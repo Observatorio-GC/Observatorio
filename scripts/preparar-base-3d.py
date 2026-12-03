@@ -1,7 +1,7 @@
-"""Prepara las escenas Qgis2threejs y RedVial para la base de Ciudad 3D.
+"""Prepara las superficies municipales y RedVial para Ciudad 3D.
 
 Uso: python scripts/preparar-base-3d.py "C:\\ruta\\Nuevos modelos" [directorio_salida]
-Requiere pyproj y shapely en el entorno de preparación.
+Requiere pyproj, shapely y pyshp en el entorno de preparación.
 """
 
 import json
@@ -10,9 +10,10 @@ import sys
 from collections import defaultdict
 from pathlib import Path
 
-from pyproj import Transformer
-from shapely import make_valid, set_precision
-from shapely.geometry import MultiLineString, Polygon, mapping
+import shapefile
+from pyproj import CRS, Transformer
+from shapely import make_valid, prepare, set_precision
+from shapely.geometry import MultiLineString, Polygon, box, mapping, shape
 from shapely.ops import linemerge, transform, unary_union
 
 
@@ -54,7 +55,7 @@ def write_group(name, features, index, counter):
 def prepare_surfaces(root, index):
     counter = 0
     feature_id = 0
-    for name in ("Calles", "Veredas", "Parcelario"):
+    for name in ("Calles", "Veredas"):
         directory = root / name / "data" / "index"
         scene = json.loads((directory / "scene.json").read_text(encoding="utf-8"))
         origin = scene["properties"]["origin"]
@@ -70,7 +71,6 @@ def prepare_surfaces(root, index):
                     raise ValueError(f"Geometría incompleta en {name}")
                 points = [(vertices[i] + origin["x"], vertices[i + 1] + origin["y"])
                           for i in range(0, len(vertices), 3)]
-                parcel_triangles = []
                 for i in range(0, len(faces), 3):
                     coords = [points[faces[i + j]] for j in range(3)]
                     triangle = Polygon(coords)
@@ -78,24 +78,14 @@ def prepare_surfaces(root, index):
                         continue
                     x = sum(point[0] for point in coords) / 3
                     y = sum(point[1] for point in coords) / 3
-                    if name == "Parcelario":
-                        parcel_triangles.append(triangle)
-                    else:
-                        groups[(math.floor(x / MODEL_CELL_METERS), math.floor(y / MODEL_CELL_METERS))].append(triangle)
+                    groups[(math.floor(x / MODEL_CELL_METERS), math.floor(y / MODEL_CELL_METERS))].append(triangle)
                     triangle_count += 1
-                if parcel_triangles:
-                    parcel = unary_union(parcel_triangles)
-                    point = parcel.representative_point()
-                    groups[(math.floor(point.x / MODEL_CELL_METERS), math.floor(point.y / MODEL_CELL_METERS))].append(parcel)
         dissolved = []
         for geometries in groups.values():
-            if name == "Parcelario":
-                items = geometries
-            else:
-                merged = unary_union(geometries)
-                items = [merged]
-                if name == "Veredas":
-                    dissolved.append(merged)
+            merged = unary_union(geometries)
+            items = [merged]
+            if name == "Veredas":
+                dissolved.append(merged)
             features = []
             for item in items:
                 geometry = transform(TRANSFORMER.transform, item)
@@ -129,6 +119,106 @@ def prepare_surfaces(root, index):
                 write_group("superficie", [feature], index, counter)
                 counter += 1
         print(f"{name}: {triangle_count} triángulos, {len(groups)} zonas")
+    counter, feature_id = prepare_parcels(root, index, counter, feature_id)
+    prepare_complete_streets(root, index, counter, feature_id)
+
+
+def repair_polygons(geometry):
+    if not geometry.is_valid:
+        geometry = make_valid(geometry)
+    if geometry.geom_type == "GeometryCollection":
+        geometry = unary_union([part for part in geometry.geoms
+                                if part.geom_type in ("Polygon", "MultiPolygon")])
+    return geometry
+
+
+def prepare_parcels(root, index, counter, feature_id):
+    source = root / "Parcelario 11-2026" / "Parcelario 11-2026.shp"
+    crs = CRS.from_wkt(source.with_suffix(".prj").read_text(encoding="utf-8-sig"))
+    if not crs.is_projected or any(axis.unit_conversion_factor != 1 for axis in crs.axis_info):
+        raise ValueError("El parcelario debe utilizar un CRS proyectado en metros")
+    transformer = Transformer.from_crs(crs, 4326, always_xy=True)
+    groups = defaultdict(list)
+    null_count = 0
+    repaired_count = 0
+    collapsed_count = 0
+
+    # Abrir únicamente geometrías e índice, nunca los atributos del DBF.
+    with shapefile.Reader(shp=str(source), shx=str(source.with_suffix(".shx"))) as reader:
+        for number, record in enumerate(reader.iterShapes(), 1):
+            if record.shapeType == shapefile.NULL:
+                null_count += 1
+                continue
+            geometry = shape(record.__geo_interface__)
+            if geometry.geom_type not in ("Polygon", "MultiPolygon"):
+                raise ValueError(f"Geometría no poligonal en parcela {number}")
+            if not geometry.is_valid:
+                repaired_count += 1
+                geometry = repair_polygons(geometry)
+            if geometry.is_empty or geometry.geom_type not in ("Polygon", "MultiPolygon"):
+                raise ValueError(f"Parcela {number} sin superficie válida")
+            area = geometry.area
+            point = geometry.representative_point()
+            key = (math.floor(point.x / MODEL_CELL_METERS), math.floor(point.y / MODEL_CELL_METERS))
+            geometry = repair_polygons(transform(transformer.transform, geometry))
+            if geometry.geom_type in ("Polygon", "MultiPolygon") and not geometry.is_empty:
+                geometry = set_precision(geometry, 1e-8)
+            if geometry.is_empty or geometry.geom_type not in ("Polygon", "MultiPolygon"):
+                if area >= 0.001:
+                    raise ValueError(f"Parcela {number} perdió su superficie al reproyectar")
+                collapsed_count += 1
+                continue
+            if geometry.is_empty or not geometry.is_valid or geometry.geom_type not in ("Polygon", "MultiPolygon"):
+                raise ValueError(f"Parcela {number} vacía o inválida después de reproyectar")
+            groups[key].append({"type": "Feature", "id": feature_id, "bbox": geometry.bounds,
+                                "properties": {"surface": "parcelario"}, "geometry": mapping(geometry)})
+            feature_id += 1
+    for features in groups.values():
+        write_group("superficie", features, index, counter)
+        counter += 1
+    print(f"Parcelario: {sum(map(len, groups.values()))} parcelas, {len(groups)} zonas; "
+          f"{repaired_count} geometrías reparadas, {null_count} geometrías nulas y "
+          f"{collapsed_count} superficies inferiores a 0,001 m² omitidas")
+    return counter, feature_id
+
+
+def prepare_complete_streets(root, index, counter, feature_id):
+    source = root / "Shape Calles" / "Diferencia - Calles finales.shp"
+    crs = CRS.from_wkt(source.with_suffix(".prj").read_text(encoding="utf-8-sig"))
+    if not crs.is_projected or any(axis.unit_conversion_factor != 1 for axis in crs.axis_info):
+        raise ValueError("Las calles deben utilizar un CRS proyectado en metros")
+    transformer = Transformer.from_crs(crs, 4326, always_xy=True)
+    groups = defaultdict(list)
+    with shapefile.Reader(shp=str(source), shx=str(source.with_suffix(".shx"))) as reader:
+        for number, record in enumerate(reader.iterShapes(), 1):
+            if record.shapeType == shapefile.NULL:
+                raise ValueError(f"Geometría nula en calles {number}")
+            geometry = repair_polygons(shape(record.__geo_interface__))
+            if geometry.is_empty or geometry.geom_type not in ("Polygon", "MultiPolygon"):
+                raise ValueError(f"Geometría no poligonal en calles {number}")
+            west, south, east, north = geometry.bounds
+            prepare(geometry)
+            for x in range(math.floor(west / MODEL_CELL_METERS), math.floor(east / MODEL_CELL_METERS) + 1):
+                for y in range(math.floor(south / MODEL_CELL_METERS), math.floor(north / MODEL_CELL_METERS) + 1):
+                    cell = box(x * MODEL_CELL_METERS, y * MODEL_CELL_METERS,
+                               (x + 1) * MODEL_CELL_METERS, (y + 1) * MODEL_CELL_METERS)
+                    if not geometry.intersects(cell):
+                        continue
+                    clipped = repair_polygons(geometry.intersection(cell))
+                    if clipped.is_empty or clipped.geom_type not in ("Polygon", "MultiPolygon"):
+                        continue
+                    groups[(x, y)].append(clipped)
+    for parts in groups.values():
+        geometry = repair_polygons(transform(transformer.transform, unary_union(parts)))
+        geometry = set_precision(geometry, 1e-8)
+        if geometry.is_empty or not geometry.is_valid or geometry.geom_type not in ("Polygon", "MultiPolygon"):
+            raise ValueError("Geometría vacía o inválida en calles completas")
+        feature = {"type": "Feature", "id": feature_id, "bbox": geometry.bounds,
+                   "properties": {"surface": "calles"}, "geometry": mapping(geometry)}
+        write_group("superficie", [feature], index, counter)
+        counter += 1
+        feature_id += 1
+    print(f"Calles completas: {len(groups)} zonas")
 
 
 def prepare_streets(index):

@@ -74,6 +74,8 @@ test('la base municipal presenta etiquetas progresivas y mantiene la atribución
 	}
 	assert.equal(style.layers.find((layer) => layer.id === 'municipal-calles').paint['fill-color'], '#7d8b8f');
 	assert.equal(style.layers.find((layer) => layer.id === 'street-labels-major').paint['text-color'], '#ffffff');
+	assert.ok(style.layers.filter((layer) => layer.id.startsWith('street-labels-'))
+		.every((layer) => !layer.paint['text-halo-width']));
 	assert.deepEqual(style.layers.find((layer) => layer.id === 'street-labels-major').layout['text-font'], ['Isidora SemiBold']);
 	assert.equal(style.glyphs, 'fonts/glifos/{fontstack}/{range}.pbf');
 });
@@ -121,6 +123,38 @@ test('la zona de la plaza dispone de las tres superficies y nombres georreferenc
 	assert.ok(features.some((feature) => feature.properties.surface === 'veredas-borde' &&
 		['LineString', 'MultiLineString'].includes(feature.geometry.type)));
 	assert.ok(features.some((f) => f.properties.name && f.geometry.type.includes('LineString')));
+});
+
+test('el parcelario completo cubre el norte y mantiene parcelas individuales por zona', async () => {
+	const root = new URL('../data/base-ciudad-3d/', import.meta.url);
+	const manifest = JSON.parse(await readFile(new URL('manifest.json', root), 'utf8'));
+	const north = [-68.84088263, -32.90432414];
+	const northFiles = manifest[tileKeysForBounds([...north, ...north])[0]];
+	const centerFiles = manifest[tileKeysForBounds([-68.844306, -32.925132, -68.844306, -32.925132])[0]];
+	assert.ok(northFiles?.length);
+	assert.ok(northFiles.some((file) => !centerFiles.includes(file)), 'el norte debe tener archivos propios');
+	const chunks = await Promise.all(northFiles.map(async (file) =>
+		JSON.parse(await readFile(new URL(file, root), 'utf8'))));
+	const parcels = chunks.flatMap((chunk) => chunk.features)
+		.filter((feature) => feature.properties.surface === 'parcelario');
+	assert.ok(parcels.length > 100);
+	assert.equal(new Set(parcels.map((parcel) => parcel.id)).size, parcels.length);
+	assert.ok(parcels.every((parcel) => Object.keys(parcel.properties).join() === 'surface'));
+	assert.ok(parcels.some((parcel) => containsPoint(parcel.geometry, north)), 'falta una parcela al norte del corte anterior');
+});
+
+test('la capa de calles cubre los tramos centrales ausentes en la exportación recortada', async () => {
+	const root = new URL('../data/base-ciudad-3d/', import.meta.url);
+	const manifest = JSON.parse(await readFile(new URL('manifest.json', root), 'utf8'));
+	for (const point of [[-68.8431955, -32.92383715], [-68.84346405, -32.92352515], [-68.84216045, -32.922895]]) {
+		const files = manifest[tileKeysForBounds([...point, ...point])[0]];
+		assert.ok(files?.length);
+		const chunks = await Promise.all(files.map(async (file) =>
+			JSON.parse(await readFile(new URL(file, root), 'utf8'))));
+		const streets = chunks.flatMap((chunk) => chunk.features)
+			.filter((feature) => feature.properties.surface === 'calles');
+		assert.ok(streets.some((street) => containsPoint(street.geometry, point)), `falta la calle en ${point}`);
+	}
 });
 
 test('la base municipal carga solo las zonas visibles y descarta respuestas obsoletas', async (t) => {
@@ -235,6 +269,11 @@ test('carga modelos por zona considerando sus huellas, incluso cuando el origen 
 	const park = MODELS_3D.find((item) => item.id === 'parque-pescarmona');
 	assert.equal(modelIntersectsBounds(park, [-68.84089, -32.9232, -68.84087, -32.9231]), true);
 	assert.equal(modelIntersectsBounds(park, [-68.8407, -32.9232, -68.8406, -32.9231]), false);
+	const plaza = MODELS_3D.find((item) => item.id === 'plaza-godoy-cruz');
+	assert.equal(modelIntersectsBounds(plaza, [-68.845, -32.9257, -68.8449, -32.9256]), true);
+	assert.equal(modelIntersectsBounds(plaza, [-68.846, -32.926, -68.8455, -32.9259]), false);
+	assert.equal(coveredByLoadedModel(square(-68.845, -32.926, -68.843, -32.924, 3).geometry,
+		new Map([[plaza.id, {}]])), false);
 });
 
 test('libera geometrías, materiales y texturas compartidas una sola vez', () => {
@@ -330,7 +369,11 @@ test('cerrar y reabrir descarta y libera los modelos que terminan de cargar tard
 	await open();
 	assert.equal(element('ciudad-3d-base').value, 'Mapa municipal');
 	const color = views[0].options.style.layers.find((layer) => layer.id === 'height-buildings').paint['fill-extrusion-color'];
+	const flatColor = views[0].options.style.layers.find((layer) => layer.id === 'flat-buildings').paint['fill-color'];
 	assert.equal(color[2], '#A94F45');
+	assert.equal(flatColor[2], color[2]);
+	assert.equal(flatColor[3], '#afa79c');
+	assert.equal(color[3], '#b7afa3');
 	assert.match(views[0].options.style.sources.OpenStreetMap.attribution, /openstreetmap\.org\/copyright/);
 	assert.equal(views[0].options.style.sources['ESRI Satelital'], undefined);
 	views[0].handlers.load();
@@ -400,11 +443,12 @@ test('la capa de la iglesia dibuja el modelo en el contexto compartido del mapa'
 	const oldThree = globalThis.THREE;
 	const oldMaplibre = globalThis.maplibregl;
 	const calls = [];
+	const scales = [];
 	let intersections = [];
 	let altitude;
 	class Matrix {
 		makeTranslation() { return this; }
-		scale() { return this; }
+		scale(vector) { scales.push([vector.x, vector.y, vector.z]); return this; }
 		makeRotationX() { return this; }
 		makeRotationFromEuler() { return this; }
 		multiply() { return this; }
@@ -425,6 +469,7 @@ test('la capa de la iglesia dibuja el modelo en el contexto compartido del mapa'
 		Matrix4: Matrix,
 		Euler: class {},
 		Vector3: class {
+			constructor(x, y, z) { this.x = x; this.y = y; this.z = z; }
 			applyMatrix4() { return this; }
 			sub() { return this; }
 			normalize() { return this; }
@@ -439,9 +484,14 @@ test('la capa de la iglesia dibuja el modelo en el contexto compartido del mapa'
 	try {
 		const layer = createChurchModelLayer({ updateMatrixWorld() {}, traverse() {} });
 		assert.equal(altitude, 0);
-		createChurchModelLayer({ traverse() {} }, MODELS_3D.find((model) => model.id === 'parque-pescarmona'));
-		assert.equal(altitude, 3);
+		const park = createChurchModelLayer({ traverse() {} }, MODELS_3D.find((model) => model.id === 'parque-pescarmona'));
+		assert.equal(altitude, 0.5);
+		park.onAdd({ getCanvas: () => ({ clientWidth: 800, clientHeight: 600 }) }, {});
+		assert.deepEqual(scales[0], [1.05, -1.05, 1.05]);
+		park.onRemove();
+		calls.length = 0;
 		layer.onAdd({ getCanvas: () => ({ clientWidth: 800, clientHeight: 600 }) }, {});
+		assert.deepEqual(scales[1], [1, -1, 1]);
 		assert.equal(layer.pick({ x: 400, y: 300 }), false);
 		layer.render({}, []);
 		assert.equal(layer.pick({ x: 400, y: 300 }), false);
