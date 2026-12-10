@@ -31,7 +31,8 @@ muestran planas. Se descargan únicamente las zonas visibles.
 Las edificaciones del parcelario se muestran opacas, en un gris cálido
 aproximado a la referencia de QGIS y sin contornos oscuros; al seleccionar
 una, se destaca en color #A94F45. Una luz direccional fija suaviza el relieve
-de los volúmenes del parcelario.
+de los volúmenes del parcelario. Los modelos detallados se cargan por zona,
+con un máximo de dos cargas simultáneas; los restantes aparecen progresivamente.
 
 Para regenerar la base, con `pyproj`, `shapely` y `pyshp` instalados en Python y un
 directorio `data/base-ciudad-3d` vacío, ejecutar

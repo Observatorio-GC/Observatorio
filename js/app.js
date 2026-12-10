@@ -4,7 +4,7 @@
  */
 
 import { initAddressSearcher } from './geocoder.js';
-import { initMeasurement } from './measurement.js';
+import { initMeasurement, monitorDrawVertices } from './measurement.js';
 import { initCity3D } from './ciudad-3d.js';
 
 console.log('%c app.js CARGADO', 'color: green; font-weight: bold; font-size: 14px;');
@@ -666,9 +666,9 @@ document.addEventListener('DOMContentLoaded', function() {
 			// Initialize enhanced measurement module
 			initMeasurement(map, drawnItems);
 
-			// Monitorear AGRESIVAMENTE la conversión de vértices
+			// Convertir vértices solo mientras se dibuja o edita.
 			let lastCheck = 0;
-			const checkInterval = setInterval(() => {
+			monitorDrawVertices(map, () => {
 				const now = Date.now();
 				if (now - lastCheck < 50) return; // Evitar checks muy frecuentes
 				lastCheck = now;
@@ -750,11 +750,6 @@ document.addEventListener('DOMContentLoaded', function() {
 				if (converted) {
 					console.log('✨ Vértices convertidos a círculos');
 				}
-			}, 100);
-
-			// Limpiar intervalo cuando se desactiva el control
-			map.on('draw:drawstop', () => {
-				// No limpiar, mantener monitoreando
 			});
 
 			console.log('✅ Herramienta de medida agregada');

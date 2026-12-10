@@ -1,0 +1,31 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { monitorDrawVertices } from '../js/measurement.js';
+
+test('el monitoreo solo funciona durante dibujo o edición y no duplica intervalos', (t) => {
+	const handlers = {};
+	const intervals = new Map();
+	let checks = 0;
+	let nextId = 0;
+	const originalSetInterval = globalThis.setInterval;
+	const originalClearInterval = globalThis.clearInterval;
+	globalThis.setInterval = (fn) => { const id = ++nextId; intervals.set(id, fn); return id; };
+	globalThis.clearInterval = (id) => intervals.delete(id);
+	t.after(() => { globalThis.setInterval = originalSetInterval; globalThis.clearInterval = originalClearInterval; });
+	monitorDrawVertices({ on: (event, fn) => { handlers[event] = fn; } }, () => { checks++; });
+	assert.equal(intervals.size, 0);
+	handlers['draw:drawstart']();
+	assert.equal(checks, 1);
+	handlers['draw:editstart']();
+	assert.equal(intervals.size, 1);
+	intervals.values().next().value();
+	assert.equal(checks, 2);
+	handlers['draw:drawstop']();
+	assert.equal(intervals.size, 1);
+	handlers['draw:editstop']();
+	assert.equal(intervals.size, 0);
+	handlers['draw:editstart']();
+	assert.equal(checks, 3);
+	handlers['draw:editstop']();
+	assert.equal(intervals.size, 0);
+});

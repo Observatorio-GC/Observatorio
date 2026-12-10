@@ -3,6 +3,27 @@
  * Maneja mediciones lineales y areales con etiquetas persistentes
  */
 
+export function monitorDrawVertices(map, check) {
+	let interval;
+	const active = new Set();
+	const start = (mode) => {
+		active.add(mode);
+		if (interval !== undefined) return;
+		check();
+		interval = setInterval(check, 100);
+	};
+	const stop = (mode) => {
+		active.delete(mode);
+		if (active.size || interval === undefined) return;
+		clearInterval(interval);
+		interval = undefined;
+	};
+	map.on('draw:drawstart', () => start('draw'));
+	map.on('draw:drawstop', () => stop('draw'));
+	map.on('draw:editstart', () => start('edit'));
+	map.on('draw:editstop', () => stop('edit'));
+}
+
 export function initMeasurement(map, drawnItems) {
 	console.log('🎯 Iniciando módulo de medición mejorado');
 

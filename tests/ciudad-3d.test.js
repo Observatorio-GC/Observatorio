@@ -391,6 +391,7 @@ test('cerrar y reabrir descarta y libera los modelos que terminan de cargar tard
 	assert.equal(map.baseLayer, osm);
 	const oldChurch = requests.find((request) => request.url.endsWith('/iglesia.glb'));
 	assert.ok(oldChurch);
+	assert.equal(requests.length, 2, 'se limita la cantidad de modelos simultáneos');
 	assert.equal(requests.some((request) => request.url.endsWith('/arizu.glb')), false);
 	views[0].clickedFeature = { id: 0 };
 	views[0].handlers.click({ point: {} });
@@ -407,6 +408,10 @@ test('cerrar y reabrir descarta y libera los modelos que terminan de cargar tard
 	center = MODELS_3D.find((model) => model.id === 'arizu').origin;
 	views[0].handlers.moveend();
 	await new Promise(setImmediate);
+	assert.equal(requests.length, 2, 'mover el mapa no debe superar el límite');
+	const otherRequest = requests.find((request) => request !== oldChurch);
+	otherRequest.success({ scene: { traverse() {} } });
+	await new Promise(setImmediate);
 	assert.equal(requests.some((request) => request.url.endsWith('/arizu.glb')), true);
 	center = CHURCH_ORIGIN;
 	close();
@@ -414,8 +419,6 @@ test('cerrar y reabrir descarta y libera los modelos que terminan de cargar tard
 	await open();
 	views[1].handlers.load();
 	await new Promise(setImmediate);
-	const newChurch = requests.filter((request) => request.url.endsWith('/iglesia.glb'))[1];
-	assert.ok(newChurch);
 	let oldDisposed = 0;
 	oldChurch.success({ scene: { traverse(callback) {
 		callback({ geometry: { dispose() { oldDisposed++; } } });
@@ -423,6 +426,8 @@ test('cerrar y reabrir descarta y libera los modelos que terminan de cargar tard
 	await new Promise(setImmediate);
 	assert.equal(oldDisposed, 1);
 	assert.equal(views[1].layers.has('model-iglesia'), false);
+	const newChurch = requests.filter((request) => request.url.endsWith('/iglesia.glb'))[1];
+	assert.ok(newChurch);
 	let newDisposed = 0;
 	newChurch.success({ scene: { traverse(callback) {
 		callback({ geometry: { dispose() { newDisposed++; } } });

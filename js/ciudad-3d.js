@@ -48,6 +48,8 @@ export function initCity3D(map, baseMaps) {
 	const modelLayers = new Map();
 	const modelErrors = new Map();
 	let pendingModels = new Map();
+	let runningModels = 0;
+	const MAX_CONCURRENT_MODELS = 2;
 	let ready = false;
 	let active = false;
 	let selectedId = null;
@@ -173,8 +175,10 @@ export function initCity3D(map, baseMaps) {
 		}, 150);
 	}
 
-	async function loadModels() {
+	function loadModels() {
 		if (!active || !ready || !view) return;
+		const capacity = MAX_CONCURRENT_MODELS - runningModels;
+		if (capacity <= 0) return;
 		const current = generation;
 		const targetView = view;
 		const bounds = targetView.getBounds();
@@ -183,14 +187,16 @@ export function initCity3D(map, baseMaps) {
 			bounds.getEast() + 0.001, bounds.getNorth() + 0.001
 		];
 		const wanted = MODELS_3D.filter((config) => modelIntersectsBounds(config, visibleBounds) &&
-			!modelLayers.has(config.id) && !pendingModels.has(config.id) && !modelErrors.has(config.id));
+			!modelLayers.has(config.id) && !pendingModels.has(config.id) && !modelErrors.has(config.id))
+			.slice(0, capacity);
 		if (!wanted.length) return;
 		if (!modelsLoading) modelsLoading = (async () => {
 			if (!window.THREE) await loadScript('js/threejs/three.min.js');
 			if (!window.THREE.GLTFLoader) await loadScript('js/threejs/GLTFLoader.js');
 		})().finally(() => { modelsLoading = null; });
 		const requests = pendingModels;
-		await Promise.all(wanted.map(async (config) => {
+		wanted.forEach((config) => {
+			runningModels++;
 			const job = (async () => {
 				let model;
 				try {
@@ -216,10 +222,13 @@ export function initCity3D(map, baseMaps) {
 					console.error(`No se pudo cargar el modelo 3D de ${config.name}:`, error);
 					scheduleModelRefresh(current);
 				}
-			})();
+			})().finally(() => {
+				requests.delete(config.id);
+				runningModels--;
+				if (active && ready) loadModels();
+			});
 			requests.set(config.id, job);
-			try { await job; } finally { requests.delete(config.id); }
-		}));
+		});
 	}
 
 	function createView() {
