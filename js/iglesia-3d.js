@@ -222,6 +222,37 @@ export function disposeModel(model) {
 	geometries.forEach((geometry) => geometry.dispose());
 }
 
+export function outlinePlazaMonument(model) {
+	const parts = [];
+	model.traverse((object) => {
+		if (object.isMesh && /^(?:0[1-9]|1[0-6])_/.test(object.name)) parts.push(object);
+	});
+	if (!parts.length) {
+		console.warn('No se encontraron las piezas del monumento de la plaza para aplicar el contorno.');
+		return;
+	}
+	const material = new THREE.ShaderMaterial({
+		side: THREE.BackSide,
+		depthWrite: false,
+		vertexShader: `
+			void main() {
+				vec3 expanded = position + normal * 0.1;
+				gl_Position = projectionMatrix * modelViewMatrix * vec4(expanded, 1.0);
+			}
+		`,
+		fragmentShader: `
+			void main() {
+				gl_FragColor = vec4(0.24, 0.23, 0.21, 1.0);
+			}
+		`
+	});
+	parts.forEach((part) => {
+		const outline = new THREE.Mesh(part.geometry, material);
+		outline.renderOrder = 1;
+		part.add(outline);
+	});
+}
+
 export function createChurchModelLayer(model, config = MODELS_3D[0]) {
 	const origin = maplibregl.MercatorCoordinate.fromLngLat(config.origin, config.altitude || 0);
 	const scale = origin.meterInMercatorCoordinateUnits() * (config.scale === undefined ? 1 : config.scale);
@@ -236,6 +267,7 @@ export function createChurchModelLayer(model, config = MODELS_3D[0]) {
 			map = mapInstance;
 			camera = new THREE.Camera();
 			scene = new THREE.Scene();
+			if (config.id === 'plaza-godoy-cruz') outlinePlazaMonument(model);
 			scene.add(model);
 			scene.add(new THREE.AmbientLight(0xffffff, 0.8));
 			const light = new THREE.DirectionalLight(0xffffff, 0.8);

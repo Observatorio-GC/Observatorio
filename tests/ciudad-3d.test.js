@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { initCity3D, initial3DZoom, return2DZoom } from '../js/ciudad-3d.js';
 import { buildTiles, mergeTiles, tileKeysForBounds } from '../js/ciudad-3d-data.js';
-import { CHURCH_ORIGIN, MODELS_3D, containsPoint, coveredByLoadedModel, createChurchModelLayer, disposeModel, modelIntersectsBounds, withoutCoveredPolygons } from '../js/iglesia-3d.js';
+import { CHURCH_ORIGIN, MODELS_3D, containsPoint, coveredByLoadedModel, createChurchModelLayer, disposeModel, modelIntersectsBounds, outlinePlazaMonument, withoutCoveredPolygons } from '../js/iglesia-3d.js';
 import { addMunicipalStyle, addStreetLabelStyle, createMunicipalLoader } from '../js/base-ciudad-3d.js';
 
 const square = (west, south, east, north, height) => ({
@@ -286,6 +286,27 @@ test('libera geometrías, materiales y texturas compartidas una sola vez', () =>
 		callback({ geometry, material: [material, material] });
 	} });
 	assert.deepEqual(calls, ['material', 'texture', 'geometry']);
+});
+
+test('el contorno se limita a las piezas del monumento y reutiliza su geometría', (t) => {
+	const oldThree = globalThis.THREE;
+	t.after(() => { if (oldThree === undefined) delete globalThis.THREE; else globalThis.THREE = oldThree; });
+	globalThis.THREE = {
+		BackSide: 'back',
+		ShaderMaterial: class { constructor(options) { Object.assign(this, options); } },
+		Mesh: class { constructor(geometry, material) { this.geometry = geometry; this.material = material; } }
+	};
+	const part = (name) => ({ name, isMesh: true, geometry: {}, children: [], add(child) { this.children.push(child); } });
+	const base = part('01_base_zocalo');
+	const figure = part('12_figura_cabeza');
+	const plaza = part('Plaza central');
+	outlinePlazaMonument({ traverse(fn) { [base, figure, plaza].forEach(fn); } });
+	assert.equal(plaza.children.length, 0);
+	assert.equal(base.children[0].geometry, base.geometry);
+	assert.equal(figure.children[0].geometry, figure.geometry);
+	assert.equal(base.children[0].material, figure.children[0].material);
+	assert.equal(base.children[0].material.side, 'back');
+	assert.ok(base.children[0].renderOrder > 0);
 });
 
 test('cerrar y reabrir descarta y libera los modelos que terminan de cargar tarde', async (t) => {
