@@ -2,6 +2,12 @@
 
 https://observatorio-gc.github.io/Observatorio/.
 
+## Desarrollo local
+
+Vite requiere Node.js 20.19 o posterior dentro de la versión 20, o Node.js
+22.12 o posterior. Instalar las dependencias con `npm ci` e iniciar el
+servidor de desarrollo con `npm run dev`.
+
 ## Vista 3D de edificaciones
 
 El botón **3D** abre una vista inclinable independiente y acerca el mapa para
