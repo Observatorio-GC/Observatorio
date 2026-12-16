@@ -7,6 +7,9 @@ const TOMBA_INFO = {
 	use: 'Establecimiento vitivinícola – actualmente sin uso',
 	location: 'Avenida San Martín y Rivadavia'
 };
+const TOMBA_BOUNDS = [-68.84795, -32.92415, -68.84630, -32.92303];
+const TOMBA_MODELS = ['ex-bodega-tomba-5', 'ex-bodega-tomba-7', 'ex-bodega-tomba-8',
+	'ex-bodega-tomba-9', 'ex-bodega-tomba-10'];
 export const MODELS_3D = [
 	{
 		id: 'iglesia', name: 'Basílica San Vicente Ferrer', origin: CHURCH_ORIGIN,
@@ -37,7 +40,7 @@ export const MODELS_3D = [
 		status: 'Sede Legislativa Departamental', inauguration: 'Década de 1930 / Remodelaciones institucionales', style: 'Neocolonial / Institucional mendocino', location: 'Rivadavia 448'
 	},
 	{
-		id: 'arizu', name: 'Ex Bodega Arizu', origin: [-68.8436068820374, -32.90925508925422],
+		id: 'arizu', name: 'Ex Bodega Arizu', 		origin: [-68.84347176985989, -32.909406579341706],
 		footprints: [
 			[-68.84429148141655, -32.91008644397749], [-68.8438154366564, -32.90982283798059],
 			[-68.84342288061615, -32.91007077642853], [-68.84380263593589, -32.90974500142311],
@@ -56,7 +59,7 @@ export const MODELS_3D = [
 			[-68.84391728006406, -32.90859489866404], [-68.84389244953942, -32.9085145965392],
 			[-68.84373505924901, -32.90922668686038], [-68.8430204083244, -32.90934979703725],
 			[-68.84431419113035, -32.91014681358094]
-		], rotation: [0, 0, 0],
+		], rotation: [0, 0, -0.5],
 		description: 'Emblema del desarrollo agroindustrial mendocino; conserva sus naves históricas, cavas subterráneas y fachadas.',
 		status: 'Monumento Histórico Nacional', inauguration: '1888 (fundación) / Década de 1920 (nave principal)', style: 'Arquitectura industrial vitivinícola', location: 'Av. San Martín 1515'
 	},
@@ -88,7 +91,7 @@ export const MODELS_3D = [
 	},
 	{
 		id: 'edificio-municipal', name: 'Edificio municipal',
-		origin: [-68.84252092503557, -32.92522263203546], rotation: [0, 0, 168],
+		origin: [-68.84252713349295, -32.92524265042799], rotation: [0, 0, 167],
 		footprints: [
 			[-68.84283242696515, -32.92509886360323], [-68.84288282431521, -32.925287517082694],
 			[-68.84226703626129, -32.925252064362034]
@@ -96,7 +99,7 @@ export const MODELS_3D = [
 	},
 	{
 		id: 'edificios-frente-plaza-1', name: 'Edificios frente a la plaza 1', showInfo: false,
-		origin: [-68.8439801075273, -32.9245179128744], rotation: [0, 0, -11],
+		origin: [-68.84402382956519, -32.92450954193394], rotation: [0, 0, -12],
 		footprints: [
 			[-68.84370206062454, -32.924605299385405], [-68.8441183144889, -32.92453030944645],
 			[-68.84327629731555, -32.92472293394613], [-68.84433542265585, -32.9243865457604],
@@ -124,21 +127,30 @@ export const MODELS_3D = [
 	},
 	{
 		id: 'ex-bodega-tomba-9', ...TOMBA_INFO,
-		origin: [-68.84726066759933, -32.923592330261016], rotation: [0, 0, -15], footprints: []
+		origin: [-68.84725939544714, -32.92355750329394], rotation: [0, 0, -15],
+		bounds: TOMBA_BOUNDS, footprints: []
+	},
+	{
+		id: 'ex-bodega-tomba-10', ...TOMBA_INFO,
+		origin: [-68.8472595971526, -32.92355745136825], rotation: [0, 0, -16],
+		bounds: TOMBA_BOUNDS, footprints: []
 	},
 	{
 		id: 'ex-bodega-tomba-8', ...TOMBA_INFO,
-		origin: [-68.84726224764272, -32.92359154165089], rotation: [0, 0, -15],
+		origin: [-68.84723864490402, -32.92356792139158], rotation: [0, 0, -15],
+		bounds: TOMBA_BOUNDS,
 		footprints: [[-68.84765945233339, -32.923475142334375]],
-		requiresModels: ['ex-bodega-tomba-7']
+		requiresModels: TOMBA_MODELS
 	},
 	{
 		id: 'ex-bodega-tomba-7', ...TOMBA_INFO,
-		origin: [-68.84726303701852, -32.92359154261325], rotation: [0, 0, -15], footprints: []
+		origin: [-68.84723776916734, -32.92356792028892], rotation: [0, 0, -15],
+		bounds: TOMBA_BOUNDS, footprints: []
 	},
 	{
 		id: 'ex-bodega-tomba-5', ...TOMBA_INFO,
-		origin: [-68.84726458362987, -32.92361018463225], rotation: [0, 0, -16],
+		origin: [-68.84725934638125, -32.923557378407374], rotation: [0, 0, -16],
+		bounds: TOMBA_BOUNDS, requiresModels: TOMBA_MODELS,
 		footprints: [
 			[-68.84686854782518, -32.92364673381221],
 			[-68.84666151440659, -32.923284808849125],
@@ -222,37 +234,6 @@ export function disposeModel(model) {
 	geometries.forEach((geometry) => geometry.dispose());
 }
 
-export function outlinePlazaMonument(model) {
-	const parts = [];
-	model.traverse((object) => {
-		if (object.isMesh && /^(?:0[1-9]|1[0-6])_/.test(object.name)) parts.push(object);
-	});
-	if (!parts.length) {
-		console.warn('No se encontraron las piezas del monumento de la plaza para aplicar el contorno.');
-		return;
-	}
-	const material = new THREE.ShaderMaterial({
-		side: THREE.BackSide,
-		depthWrite: false,
-		vertexShader: `
-			void main() {
-				vec3 expanded = position + normal * 0.1;
-				gl_Position = projectionMatrix * modelViewMatrix * vec4(expanded, 1.0);
-			}
-		`,
-		fragmentShader: `
-			void main() {
-				gl_FragColor = vec4(0.24, 0.23, 0.21, 1.0);
-			}
-		`
-	});
-	parts.forEach((part) => {
-		const outline = new THREE.Mesh(part.geometry, material);
-		outline.renderOrder = 1;
-		part.add(outline);
-	});
-}
-
 export function createChurchModelLayer(model, config = MODELS_3D[0]) {
 	const origin = maplibregl.MercatorCoordinate.fromLngLat(config.origin, config.altitude || 0);
 	const scale = origin.meterInMercatorCoordinateUnits() * (config.scale === undefined ? 1 : config.scale);
@@ -267,7 +248,6 @@ export function createChurchModelLayer(model, config = MODELS_3D[0]) {
 			map = mapInstance;
 			camera = new THREE.Camera();
 			scene = new THREE.Scene();
-			if (config.id === 'plaza-godoy-cruz') outlinePlazaMonument(model);
 			scene.add(model);
 			scene.add(new THREE.AmbientLight(0xffffff, 0.8));
 			const light = new THREE.DirectionalLight(0xffffff, 0.8);

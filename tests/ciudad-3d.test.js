@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { initCity3D, initial3DZoom, return2DZoom } from '../js/ciudad-3d.js';
 import { buildTiles, mergeTiles, tileKeysForBounds } from '../js/ciudad-3d-data.js';
-import { CHURCH_ORIGIN, MODELS_3D, containsPoint, coveredByLoadedModel, createChurchModelLayer, disposeModel, modelIntersectsBounds, outlinePlazaMonument, withoutCoveredPolygons } from '../js/iglesia-3d.js';
+import { CHURCH_ORIGIN, MODELS_3D, containsPoint, coveredByLoadedModel, createChurchModelLayer, disposeModel, modelIntersectsBounds, withoutCoveredPolygons } from '../js/iglesia-3d.js';
 import { addMunicipalStyle, addStreetLabelStyle, createMunicipalLoader } from '../js/base-ciudad-3d.js';
 
 const square = (west, south, east, north, height) => ({
@@ -233,14 +233,19 @@ test('cada modelo oculta solamente su edificio cuando se carga correctamente', a
 	}
 });
 
-test('el parcelario compartido permanece visible hasta cargar ambas piezas de la bodega', () => {
+test('el parcelario compartido permanece visible hasta cargar las cinco piezas de la bodega', () => {
 	const model = MODELS_3D.find((item) => item.id === 'ex-bodega-tomba-8');
 	const [x, y] = model.footprints[0];
 	const geometry = square(x - 0.00001, y - 0.00001, x + 0.00001, y + 0.00001, 3).geometry;
-	assert.equal(coveredByLoadedModel(geometry, new Map([['ex-bodega-tomba-8', {}]])), false);
-	assert.equal(coveredByLoadedModel(geometry, new Map([['ex-bodega-tomba-7', {}]])), false);
-	assert.equal(coveredByLoadedModel(geometry,
-		new Map([['ex-bodega-tomba-7', {}], ['ex-bodega-tomba-8', {}]])), true);
+	const models = MODELS_3D.filter((item) => item.id.startsWith('ex-bodega-tomba-'));
+	assert.equal(models.length, 5);
+	const loaded = new Map(models.slice(0, -1).map((item) => [item.id, {}]));
+	assert.equal(coveredByLoadedModel(geometry, loaded), false);
+	loaded.set(models.at(-1).id, {});
+	assert.equal(coveredByLoadedModel(geometry, loaded), true);
+	for (const item of models) {
+		assert.equal(modelIntersectsBounds(item, [-68.8465, -32.9241, -68.8464, -32.924]), true);
+	}
 });
 
 test('oculta las partes superpuestas sin modificar las geometrías originales ni las vecinas', () => {
@@ -286,27 +291,6 @@ test('libera geometrías, materiales y texturas compartidas una sola vez', () =>
 		callback({ geometry, material: [material, material] });
 	} });
 	assert.deepEqual(calls, ['material', 'texture', 'geometry']);
-});
-
-test('el contorno se limita a las piezas del monumento y reutiliza su geometría', (t) => {
-	const oldThree = globalThis.THREE;
-	t.after(() => { if (oldThree === undefined) delete globalThis.THREE; else globalThis.THREE = oldThree; });
-	globalThis.THREE = {
-		BackSide: 'back',
-		ShaderMaterial: class { constructor(options) { Object.assign(this, options); } },
-		Mesh: class { constructor(geometry, material) { this.geometry = geometry; this.material = material; } }
-	};
-	const part = (name) => ({ name, isMesh: true, geometry: {}, children: [], add(child) { this.children.push(child); } });
-	const base = part('01_base_zocalo');
-	const figure = part('12_figura_cabeza');
-	const plaza = part('Plaza central');
-	outlinePlazaMonument({ traverse(fn) { [base, figure, plaza].forEach(fn); } });
-	assert.equal(plaza.children.length, 0);
-	assert.equal(base.children[0].geometry, base.geometry);
-	assert.equal(figure.children[0].geometry, figure.geometry);
-	assert.equal(base.children[0].material, figure.children[0].material);
-	assert.equal(base.children[0].material.side, 'back');
-	assert.ok(base.children[0].renderOrder > 0);
 });
 
 test('cerrar y reabrir descarta y libera los modelos que terminan de cargar tarde', async (t) => {

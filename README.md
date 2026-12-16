@@ -48,11 +48,12 @@ no sus atributos.
 La vista incluye modelos detallados de la basílica, CAU, Correo, Escuela
 Rawson, HCD, Ex Bodega Arizu, Cristoforo Colombo, Comisaría 7ª, Cine Teatro
 Plaza, Edificio municipal, edificios frente a la plaza, Plaza Godoy Cruz,
-Parque Pescarmona y Ex Bodega Tomba. El monumento de la plaza tiene un
-contorno fino para distinguirlo del fondo desde distintos ángulos. Las
+Parque Pescarmona y Ex Bodega Tomba. El monumento de la plaza incluye líneas
+en el propio modelo para distinguirlo del fondo. Las
 ubicaciones y rotaciones proceden de escenas exportadas de QGIS. Al cargar cada modelo, se
 ocultan los polígonos principales del parcelario que se superponen con él,
-sin modificar los datos originales. Los puntos de exclusión deben revisarse
+sin modificar los datos originales. El parcelario de la bodega Tomba permanece
+visible hasta que se cargan sus cinco piezas. Los puntos de exclusión deben revisarse
 si cambian los modelos o la geometría del parcelario.
 Al tocar un modelo se abre un panel con su nombre y la información disponible,
 salvo en los edificios frente a la plaza, que no muestran ficha.
