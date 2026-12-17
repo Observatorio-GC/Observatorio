@@ -18,19 +18,19 @@ export const MODELS_3D = [
 		status: 'Patrimonio Cultural Provincial', inauguration: '1912', style: 'Neogótico', location: 'Lavalle 60'
 	},
 	{
-		id: 'cau', name: 'Centro de Atención Unificada (CAU)', origin: [-68.84367725297659, -32.925660547826126],
-		footprints: [[-68.8430856551298, -32.9260918349403], [-68.84367474785769, -32.92568145276998]], rotation: [0, 0, -15],
+		id: 'cau', name: 'Centro de Atención Unificada (CAU)', origin: [-68.84368220969208, -32.92568240837737],
+		footprints: [[-68.8430856551298, -32.9260918349403], [-68.84367474785769, -32.92568145276998]], rotation: [0, 0, -10],
 		description: 'Atención ciudadana y gestión administrativa municipal.',
 		status: 'Patrimonio Cívico Municipal', inauguration: 'Mediados del siglo XX', style: 'Modernismo institucional', location: 'Perito Moreno 72'
 	},
 	{
-		id: 'correo', name: 'Edificio Correo Argentino', origin: [-68.84358102209616, -32.92545370951709],
+		id: 'correo', name: 'Edificio Correo Argentino', origin: [-68.84358598853223, -32.92547004084791],
 		footprints: [[-68.84367163188519, -32.925452021220835], [-68.8433555406588, -32.925379814224996]], rotation: [0, 0, -12],
 		description: 'Pieza clave del conjunto cívico que consolida el borde institucional de la plaza con sobriedad formal y escala urbana.',
 		status: 'Patrimonio Arquitectónico Institucional', inauguration: 'Década de 1940', style: 'Racionalismo institucional', location: 'Perito Moreno 50'
 	},
 	{
-		id: 'escuela-rawson', name: 'Escuela Dr. Guillermo Rawson / Juliana Aguirre', origin: [-68.84276871883068, -32.926061107692355], rotation: [0, 0, -15],
+		id: 'escuela-rawson', name: 'Escuela Dr. Guillermo Rawson / Juliana Aguirre', origin: [-68.84276763684143, -32.92605505121291], rotation: [0, 0, -12],
 		description: 'Representante de la arquitectura escolar fundacional de Mendoza, concebida como edificio-monumento para la educación pública.',
 		status: 'Patrimonio Arquitectónico Educativo', inauguration: 'Principios del siglo XX (Plan de Escuelas Monumentales)', style: 'Eclecticismo academicista escolar', location: 'Azopardo 76'
 	},
