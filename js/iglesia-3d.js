@@ -35,7 +35,7 @@ export const MODELS_3D = [
 		status: 'Patrimonio Arquitectónico Educativo', inauguration: 'Principios del siglo XX (Plan de Escuelas Monumentales)', style: 'Eclecticismo academicista escolar', location: 'Azopardo 76'
 	},
 	{
-		id: 'hcd', name: 'Honorable Concejo Deliberante (HCD)', origin: [-68.84326721582934, -32.92508485403507], footprint: [-68.84322273561544, -32.92510434277381], rotation: [0, 0, 0],
+		id: 'hcd', name: 'Honorable Concejo Deliberante (HCD)', origin: [-68.84312714175036, -32.925203689161556], footprint: [-68.84322273561544, -32.92510434277381], rotation: [0, 0, 0],
 		description: 'Recinto deliberativo donde se sancionan las ordenanzas del departamento; articula el frente cívico sobre calle Perito Moreno.',
 		status: 'Sede Legislativa Departamental', inauguration: 'Década de 1930 / Remodelaciones institucionales', style: 'Neocolonial / Institucional mendocino', location: 'Rivadavia 448'
 	},
