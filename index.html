@@ -280,7 +280,7 @@
 		/* Utilidades Buttons */
 		#utilidades-buttons {
 			position: absolute;
-			top: 75px;
+			top: 10px;
 			left: 68px;
 			display: flex;
 			flex-direction: column;
@@ -356,6 +356,11 @@
 		}
 
 		/* Referencias */
+		#traza-legend {
+			bottom: 15px;
+			left: 20px;
+		}
+
 		#referencias {
 			position: absolute;
 			bottom: 150px;
@@ -384,8 +389,8 @@
 
 		/* Logo Observatorio */
 		#logo-observatorio {
-			position: fixed;
-			top: 65px;
+			position: absolute;
+			top: 10px;
 			right: 20px;
 			z-index: 200;
 			background: white;
@@ -1421,6 +1426,11 @@
 
 		/* Mobile map controls follow the urban indicators viewer. */
 		@media (max-width: 768px) {
+			#traza-legend {
+				bottom: 110px;
+				left: 10px;
+			}
+
 			#utilidades-buttons {
 				top: auto !important;
 				bottom: 20px !important;
@@ -1462,7 +1472,22 @@
 		}
 
 		/* Desktop: 1025px and above */
+		@media (min-width: 901px) {
+			#utilidades-buttons {
+				position: absolute;
+				top: 10px !important;
+			}
+
+			#logo-observatorio {
+				top: 10px !important;
+			}
+		}
+
 		@media (min-width: 1025px) {
+			header {
+				justify-content: space-between;
+			}
+
 			/* Mostrar título corto en desktop */
 			#title-desktop {
 				display: block !important;
@@ -1477,10 +1502,24 @@
 			#header-logo-pc {
 				visibility: visible !important;
 				opacity: 1 !important;
+				position: static;
+				transform: none;
+				flex: 0 0 auto;
 			}
 
 			header h1 {
-				right: 320px;
+				position: static;
+				flex: 0 0 auto;
+				white-space: nowrap;
+			}
+
+			#global-search-container {
+				flex: 0 1 520px;
+				min-width: 0;
+			}
+
+			#global-search-input {
+				min-width: 0;
 			}
 		}
 
@@ -1579,6 +1618,16 @@
 				max-width: 300px;
 			}
 
+		}
+
+		@media (min-width: 1025px) and (max-width: 1200px) {
+			#address-search-container {
+				min-width: 200px;
+			}
+
+			#search-category-filter {
+				max-width: 165px;
+			}
 		}
 
 		@media (max-width: 900px) {
@@ -1859,6 +1908,22 @@
 			🎯 Modo Street View Activo<br>
 			Haz clic en el mapa para seleccionar posición
 		</div>
+		<!-- Botones de Utilidades -->
+		<div id="utilidades-buttons">
+			<button id="btn-ciudad-3d" class="utilidades-btn" type="button" title="Ver edificaciones existentes en 3D" aria-label="Ver edificaciones existentes en 3D" aria-pressed="false">
+				🏙️ Ciudad 3D
+			</button>
+			<button id="btn-indicadores" class="utilidades-btn" title="Indicadores Urbanos">
+				📊 Indicadores Urbanos
+			</button>
+		</div>
+
+		<!-- Logo Observatorio (opcional) -->
+		<div id="logo-observatorio">
+			<a href="https://sites.google.com/view/observatorio-territorial/piedemonte?authuser=0" target="_blank" title="Conozca el proyecto Piedemonte">
+				<img src="img/favicon2.gif" height="57px" width="245px" alt="Logo Observatorio">
+			</a>
+		</div>
 	</div>
 	<section id="ciudad-3d" aria-label="Vista 3D de edificaciones existentes" hidden>
 		<div id="ciudad-3d-map"></div>
@@ -1884,29 +1949,12 @@
 		</section>
 	</section>
 
-	<!-- Botones de Utilidades -->
-	<div id="utilidades-buttons">
-		<button id="btn-ciudad-3d" class="utilidades-btn" type="button" title="Ver edificaciones existentes en 3D" aria-label="Ver edificaciones existentes en 3D" aria-pressed="false">
-			🏙️ Ciudad 3D
-		</button>
-		<button id="btn-indicadores" class="utilidades-btn" title="Mapa de Indicadores Urbanos">
-			📊 Mapa Indicadores
-		</button>
-	</div>
-
 	<!-- Referencias (opcional) -->
 	<div id="referencias">
 		<div class="icono_referencia" id="ref_cicloDami">Ciclovias Proyectadas:<br>7,00 Km.</div>
 		<div class="icono_referencia" id="ref_cicloviasexist">Ciclovias Existentes:<br>70,00 Km.</div>
 		<div class="icono_referencia" id="ref_espverdes">Espacios Verdes:<br>238</div>
 		<div class="icono_referencia" id="ref_BarriosConsolidados">Barrios Consolidados:<br>266</div>
-	</div>
-
-	<!-- Logo Observatorio (opcional) -->
-	<div id="logo-observatorio">
-		<a href="https://sites.google.com/view/observatorio-territorial/piedemonte?authuser=0" target="_blank" title="Conozca el proyecto Piedemonte">
-			<img src="img/favicon2.gif" height="57px" width="245px" alt="Logo Observatorio">
-		</a>
 	</div>
 
 	<!-- Leaflet & Plugins JS -->

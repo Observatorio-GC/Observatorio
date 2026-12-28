@@ -1524,7 +1524,7 @@ document.addEventListener('DOMContentLoaded', function() {
 		updateReferences();
 	};
 
-	// CREAR LEYENDA PARA TRAZA EN EL CENTRO INFERIOR DEL MAPA
+	// CREAR LEYENDA PARA TRAZA
 	let trazaLegendElement = null;
 	const createTrazaLegend = () => {
 		// Eliminar leyenda anterior si existe
@@ -1536,9 +1536,6 @@ document.addEventListener('DOMContentLoaded', function() {
 		trazaLegendElement.id = 'traza-legend';
 		trazaLegendElement.style.cssText = `
 			position: fixed;
-			bottom: 15px;
-			left: 50%;
-			transform: translateX(-50%);
 			background: white;
 			padding: 15px;
 			border-radius: 5px;
